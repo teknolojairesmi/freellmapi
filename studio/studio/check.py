@@ -157,7 +157,10 @@ def check_youtube(s: Settings) -> dict:
         # Reading the channel works with a read-only token; uploading needs the
         # youtube.upload (or full youtube) scope, so check the token's scopes too.
         info = requests.get("https://oauth2.googleapis.com/tokeninfo", params={"access_token": tok}, timeout=20)
-        scopes = set((info.json().get("scope") or "").split()) if info.ok else set()
+        if not info.ok:
+            return _row(name, FAIL, f"kanal: {items[0]['snippet']['title']}; yetki bilgisi okunamadı "
+                                    f"(tokeninfo HTTP {info.status_code})")
+        scopes = set((info.json().get("scope") or "").split())
         can_upload = bool(scopes & {"https://www.googleapis.com/auth/youtube.upload",
                                     "https://www.googleapis.com/auth/youtube"})
         title = items[0]["snippet"]["title"]

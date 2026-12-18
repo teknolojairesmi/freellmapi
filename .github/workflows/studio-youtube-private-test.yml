@@ -62,8 +62,14 @@ jobs:
         run: |
           if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] \
              && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then base="$BEFORE"; else base="HEAD~1"; fi
-          f=$(git diff --name-only --diff-filter=AM "$base" HEAD -- youtube-tests/ | sed 's#^studio/##' | tail -1)
-          if [ -z "$f" ]; then echo "No new or changed test script in this push; nothing to do."; exit 0; fi
+          set -o pipefail
+          files=$(git diff --name-only --diff-filter=AM "$base" HEAD -- youtube-tests/ | sed 's#^studio/##')
+          if [ -z "$files" ]; then echo "No new or changed test script in this push; nothing to do."; exit 0; fi
+          # One test video per run, by design: only the last changed script is used.
+          if [ "$(echo "$files" | wc -l)" -gt 1 ]; then
+            echo "::warning title=Test script::Several scripts changed; only $(echo "$files" | tail -1) is rendered"
+          fi
+          f=$(echo "$files" | tail -1)
           python -m studio test-render "$f" | tee /tmp/render.log
           # test-render prints the video id on its own line; upload exactly that one.
           grep -E '^[0-9]{8}-tech-' /tmp/render.log | tail -1 > /tmp/video_id
@@ -71,8 +77,9 @@ jobs:
       - name: Check 9:16 format (1080x1920)
         run: |
           [ -s /tmp/video_id ] || { echo "No video rendered in this run"; exit 0; }
-          mp4=$(ls -t /tmp/studio-yt-test/videos/*/final.mp4 2>/dev/null | head -1)
-          [ -z "$mp4" ] && mp4=$(find /tmp/studio-yt-test -name final.mp4 | head -1)
+          id=$(cat /tmp/video_id)
+          mp4=$(find /tmp/studio-yt-test -path "*$id*" -name final.mp4 | head -1)
+          [ -n "$mp4" ] || { echo "::error title=Format::final.mp4 for $id not found"; exit 1; }
           info=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height,codec_name,r_frame_rate -show_entries format=duration -of default=nw=1 "$mp4")
           echo "$info"
           w=$(echo "$info" | sed -n 's/^width=//p'); h=$(echo "$info" | sed -n 's/^height=//p')
