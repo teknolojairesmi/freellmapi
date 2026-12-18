@@ -114,6 +114,13 @@ def ambience(rng: np.random.Generator, dur: float, bpm: float = 100) -> np.ndarr
     return (bed * _env(n, 1.0, 1.5)).astype(np.float32)
 
 
+def fit(x: np.ndarray, n: int) -> np.ndarray:
+    """Pad with silence or cut so the array has exactly n samples."""
+    if len(x) >= n:
+        return x[:n]
+    return np.concatenate([x, np.zeros(n - len(x), dtype=x.dtype)])
+
+
 def place(track: np.ndarray, clip: np.ndarray, at: float, gain: float = 1.0) -> None:
     i = int(at * SR)
     if i >= len(track) or i + len(clip) <= 0:

@@ -105,7 +105,8 @@ def produce_tech(settings: Settings, ledger: Ledger, video_id: str) -> dict:
     voice = np.zeros(n, dtype=np.float32)
     for start, a in voice_parts:
         audio.place(voice, a, start)
-    bed = audio.ambience(rng, n / audio.SR)
+    # Float seconds -> samples can round one sample short; always match the voice track.
+    bed = audio.fit(audio.ambience(rng, n / audio.SR), n)
     bed = audio.duck(bed, voice, 0.55)
     sfx = np.zeros(n, dtype=np.float32)
     audio.place(sfx, audio.impact(), 0.0, 0.9)
