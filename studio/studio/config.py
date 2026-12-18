@@ -29,6 +29,8 @@ _load_dotenv(STUDIO_ROOT.parent / ".env")
 
 def _env(name: str, default: str | None = None) -> str | None:
     value = os.environ.get(name)
+    if value is not None:
+        value = value.strip()  # pasted secrets often carry a trailing newline or space
     return value if value not in (None, "") else default
 
 

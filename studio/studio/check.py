@@ -49,6 +49,10 @@ def run(s: Settings) -> list[dict]:
     # Runway: organization endpoint returns the credit balance (free).
     if not s.runway_api_key:
         rows.append(_row("Runway", MISSING, "RUNWAY_API_KEY boş"))
+    elif not s.runway_api_key.startswith("key_"):
+        # Describe the shape only; never print the value.
+        rows.append(_row("Runway", FAIL, f"RUNWAY_API_KEY dolu ({len(s.runway_api_key)} karakter) ama 'key_' ile "
+                         "başlamıyor; Runway API anahtarı 'key_' ile başlar. Yanlış değer kopyalanmış olabilir"))
     else:
         try:
             r = requests.get("https://api.dev.runwayml.com/v1/organization", timeout=20, headers={
