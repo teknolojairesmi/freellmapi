@@ -22,7 +22,7 @@ jobs:
       run:
         working-directory: studio
     env:
-      STUDIO_DATA_DIR: ${{ runner.temp }}/studio
+      STUDIO_DATA_DIR: /tmp/studio-check
       # Paid switches are read from repository variables and default to off.
       STUDIO_PAID_GENERATION: ${{ vars.STUDIO_PAID_GENERATION || 'false' }}
       STUDIO_TTS_ENABLED: ${{ vars.STUDIO_TTS_ENABLED || 'false' }}
