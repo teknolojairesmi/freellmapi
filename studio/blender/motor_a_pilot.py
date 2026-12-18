@@ -40,7 +40,7 @@ scene.render.fps = FPS
 scene.frame_start, scene.frame_end = 1, f(args.seconds)
 scene.render.resolution_x, scene.render.resolution_y = W, H
 scene.render.resolution_percentage = 100
-scene.render.engine = "CYCLES" if args.engine == "CYCLES" else "BLENDER_EEVEE"
+scene.render.engine = "CYCLES" if args.engine == "CYCLES" else ("BLENDER_EEVEE_NEXT" if bpy.app.version >= (4, 2, 0) else "BLENDER_EEVEE")
 if scene.render.engine == "CYCLES":
     scene.cycles.device = "CPU"
     scene.cycles.samples = args.samples

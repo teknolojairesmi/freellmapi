@@ -6,7 +6,8 @@ name: Studio Motor A pilot (free Blender render)
 on:
   push:
     paths:
-      - "studio/blender/**"
+      - "studio/blender/motor_a_pilot.py"
+      - "studio/blender/assemble.py"
       - ".github/workflows/studio-motor-a-pilot.yml"
 
 permissions:

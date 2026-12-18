@@ -1,0 +1,14 @@
+{
+  "id": "seker-corba",
+  "title": "Şekerli Çorba",
+  "seconds": 8.0,
+  "fps": 24,
+  "voices": {
+    "AYLIN": {"name": "tr-TR-Wavenet-A", "rate": 0.98, "pitch": 1.0, "gender": "female"},
+    "KEMAL": {"name": "tr-TR-Wavenet-B", "rate": 1.04, "pitch": -2.0, "gender": "male"}
+  },
+  "dialogue": [
+    {"who": "AYLIN", "at": 2.75, "text": "Kemal... buna *şeker* mi koydun?"},
+    {"who": "KEMAL", "at": 5.05, "text": "Ama aşkım... ikisi de *beyaz!*"}
+  ]
+}
