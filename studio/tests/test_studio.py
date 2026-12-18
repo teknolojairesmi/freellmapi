@@ -76,5 +76,19 @@ class MetricoolTests(unittest.TestCase):
                                             "detail": None})
 
 
+class PaidGuardTests(unittest.TestCase):
+    def test_runway_refuses_without_paid_switch(self):
+        import os
+        from studio.comedy import Runway, RunwayError
+        from studio.config import Settings
+        os.environ.pop("STUDIO_PAID_GENERATION", None)
+        s = Settings()
+        s.runway_api_key, s.runway_daily_credit_cap = "key_test", 1000
+        with tempfile.TemporaryDirectory() as d:
+            rw = Runway(s, Ledger(Path(d) / "s.db"), None)
+            with self.assertRaises(RunwayError):
+                rw._budget(10)
+
+
 if __name__ == "__main__":
     unittest.main()

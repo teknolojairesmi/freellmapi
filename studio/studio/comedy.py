@@ -48,6 +48,8 @@ class Runway:
                   "Content-Type": "application/json"}
 
     def _budget(self, credits: float) -> None:
+        if not self.s.paid_generation:
+            raise RunwayError("paid generation is disabled (STUDIO_PAID_GENERATION is not true); no request sent")
         cap = self.s.runway_daily_credit_cap
         if cap <= 0:
             raise RunwayError("RUNWAY_DAILY_CREDIT_CAP is 0: set a daily credit limit before spending credits")

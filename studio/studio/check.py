@@ -16,7 +16,10 @@ def _row(name: str, status: str, detail: str) -> dict:
 
 def run(s: Settings) -> list[dict]:
     rows = []
-    rows.append(_row("ffmpeg", OK if shutil.which("ffmpeg") else MISSING, shutil.which("ffmpeg") or "kurulu değil"))
+    if shutil.which("ffmpeg"):
+        rows.append(_row("ffmpeg", OK, shutil.which("ffmpeg")))
+    else:
+        rows.append(_row("ffmpeg", MISSING, "kurulu değil (bağlantı testinde gerekmez)"))
 
     # Script model: GET /models (free).
     if not s.llm_base_url:
@@ -59,11 +62,15 @@ def run(s: Settings) -> list[dict]:
                 "Authorization": f"Bearer {s.runway_api_key}", "X-Runway-Version": "2024-11-06"})
             if r.ok:
                 credits = r.json().get("creditBalance")
-                rows.append(_row("Runway", OK, f"kredi bakiyesi {credits}; günlük sınır {s.runway_daily_credit_cap}"))
+                rows.append(_row("Runway", OK, f"GET /v1/organization HTTP {r.status_code} (ücretsiz); "
+                                 f"kredi bakiyesi {credits}; günlük sınır {s.runway_daily_credit_cap}; "
+                                 f"ücretli üretim {'AÇIK' if s.paid_generation else 'KAPALI'}"))
             else:
-                rows.append(_row("Runway", FAIL, f"HTTP {r.status_code}: {r.text[:200]}"))
+                # Server error text never contains our key, but trim and mask defensively.
+                msg = r.text[:200].replace(s.runway_api_key, "***")
+                rows.append(_row("Runway", FAIL, f"GET /v1/organization HTTP {r.status_code}: {msg}"))
         except requests.RequestException as exc:
-            rows.append(_row("Runway", FAIL, str(exc)[:200]))
+            rows.append(_row("Runway", FAIL, type(exc).__name__))
 
     # Metricool: list brands (read-only).
     if not (s.metricool_token and s.metricool_user_id):
@@ -83,5 +90,6 @@ def run(s: Settings) -> list[dict]:
 
     rows.append(_row("Video barındırma (GitHub)", OK if s.github_token else MISSING,
                      "GITHUB_TOKEN var" if s.github_token else "GitHub Actions içinde otomatik gelir"))
-    rows.append(_row("Güvenlik", OK, f"dry_run={s.dry_run}, auto_publish={s.auto_publish}"))
+    rows.append(_row("Güvenlik", OK, f"dry_run={s.dry_run}, auto_publish={s.auto_publish}, "
+                     f"paid_generation={s.paid_generation}"))
     return rows

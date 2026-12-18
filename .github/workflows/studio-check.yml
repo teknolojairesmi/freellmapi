@@ -45,4 +45,5 @@ jobs:
           STUDIO_LLM_BASE_URL: ${{ secrets.STUDIO_LLM_BASE_URL }}
           STUDIO_LLM_API_KEY: ${{ secrets.STUDIO_LLM_API_KEY }}
           RUNWAY_DAILY_CREDIT_CAP: ${{ vars.RUNWAY_DAILY_CREDIT_CAP || '0' }}
+          STUDIO_PAID_GENERATION: ${{ vars.STUDIO_PAID_GENERATION || 'false' }}
         run: python -m studio check --annotate || true

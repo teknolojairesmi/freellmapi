@@ -16,6 +16,10 @@ def run_daily(settings: Settings, ledger: Ledger) -> dict:
     day = datetime.now(ZoneInfo(settings.timezone)).strftime("%Y%m%d")
     summary: dict = {"day": day, "produced": [], "skipped": [], "published": []}
     for engine, quota in QUOTA.items():
+        if engine == "comedy" and not settings.paid_generation:
+            summary["skipped"].append("comedy: paid generation disabled (STUDIO_PAID_GENERATION)")
+            ledger.log("info", "comedy skipped: paid generation disabled")
+            continue
         if engine == "comedy" and not settings.runway_api_key:
             summary["skipped"].append("comedy: RUNWAY_API_KEY not configured")
             ledger.log("warn", "comedy skipped: Runway not configured")

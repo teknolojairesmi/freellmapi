@@ -68,6 +68,9 @@ class Settings:
     runway_api_key: str | None = field(default_factory=lambda: _env("RUNWAY_API_KEY") or _env("RUNWAYML_API_SECRET"))
     runway_model: str = field(default_factory=lambda: _env("RUNWAY_MODEL", "gen4_turbo"))
     runway_credits_per_second: float = field(default_factory=lambda: float(_env("RUNWAY_CREDITS_PER_SECOND", "5")))
+    # Master switch for anything that costs credits (Runway generation). Off by default;
+    # only the user can turn it on (GitHub variable STUDIO_PAID_GENERATION=true).
+    paid_generation: bool = field(default_factory=lambda: _flag("STUDIO_PAID_GENERATION", False))
     runway_daily_credit_cap: int = field(default_factory=lambda: int(_env("RUNWAY_DAILY_CREDIT_CAP", "0")))
 
     # Metricool.

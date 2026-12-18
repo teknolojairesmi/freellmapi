@@ -37,6 +37,8 @@ jobs:
       RUNWAY_MODEL: ${{ vars.RUNWAY_MODEL || 'gen4_turbo' }}
       RUNWAY_CREDITS_PER_SECOND: ${{ vars.RUNWAY_CREDITS_PER_SECOND || '5' }}
       RUNWAY_DAILY_CREDIT_CAP: ${{ vars.RUNWAY_DAILY_CREDIT_CAP || '0' }}
+      # Paid generation (Runway) stays off until the user sets this variable to true.
+      STUDIO_PAID_GENERATION: ${{ vars.STUDIO_PAID_GENERATION || 'false' }}
       STUDIO_AUTO_PUBLISH: ${{ vars.STUDIO_AUTO_PUBLISH || 'false' }}
     steps:
       - uses: actions/checkout@v4
