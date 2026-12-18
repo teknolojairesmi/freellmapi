@@ -11,7 +11,8 @@ Kurallar:
 - Son sahne izleyiciyi yoruma davet etsin (soru sor).
 - Her sahne için ekranda görünecek KISA başlık (en fazla 4 kelime, büyük harf olabilir) ve
   bir görsel üretim komutu (İngilizce, cyber/neon motion graphics tarzı) yaz.
-- Her platform için FARKLI açıklama yaz. Aynı cümleleri tekrar etme.
+- Her platform için FARKLI açıklama yaz (YouTube, Instagram, TikTok, Facebook). Aynı cümleleri tekrar etme.
+- Bu bir TEKNOLOJİ motoru senaryosudur: karakter, diyalog, aksiyon veya kamera alanı KULLANMA.
 - Instagram için tam 5 hashtag. TikTok için 3-5 hashtag. YouTube için 5-10 etiket ve #shorts.
 
 Sadece şu JSON yapısını döndür:
@@ -29,6 +30,7 @@ Sadece şu JSON yapısını döndür:
   "captions": {
     "youtube": {"title": "en fazla 70 karakter", "description": "açıklama", "tags": ["etiket"], "hashtags": ["#shorts", "#teknoloji"]},
     "instagram": {"caption": "Instagram'a özgü açıklama", "hashtags": ["#a", "#b", "#c", "#d", "#e"]},
-    "tiktok": {"caption": "TikTok'a özgü kısa açıklama", "hashtags": ["#a", "#b", "#c"]}
+    "tiktok": {"caption": "TikTok'a özgü kısa açıklama", "hashtags": ["#a", "#b", "#c"]},
+    "facebook": {"caption": "Facebook Reels'e özgü açıklama (diğerlerinden farklı)", "hashtags": ["#a", "#b"]}
   }
 }

@@ -197,6 +197,15 @@ class Ledger:
     def day_units(self, service: str, day_prefix: str) -> float:
         return self.month_units(service, day_prefix)
 
+    def backup(self, folder: Path) -> Path:
+        """Consistent dated copy of the ledger (SQLite online backup)."""
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        dest = folder / f"{self.path.stem}-{stamp}.db"
+        with sqlite3.connect(dest) as out:
+            self.conn.backup(out)
+        return dest
+
     def log(self, level: str, message: str, video_id: str | None = None, data: Any = None) -> None:
         with self.tx() as c:
             c.execute(

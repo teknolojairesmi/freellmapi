@@ -41,6 +41,24 @@ def _flag(name: str, default: bool = False) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on", "evet"}
 
 
+GEMINI_OPENAI_BASE = "https://generativelanguage.googleapis.com/v1beta/openai"
+GEMINI_DEFAULT_MODEL = "gemini-3.8-flash"
+
+ENGINE_ALIASES = {"a": "comedy", "motor-a": "comedy", "comedy": "comedy",
+                  "b": "tech", "motor-b": "tech", "tech": "tech"}
+ENGINE_DB = {"comedy": "motor-a.db", "tech": "motor-b.db"}
+ENGINE_LABEL = {"comedy": "Motor A (3D komedi)", "tech": "Motor B (teknoloji)"}
+
+
+def _engine_name(value: str | None) -> str | None:
+    if not value:
+        return None
+    key = value.strip().lower()
+    if key not in ENGINE_ALIASES:
+        raise ValueError(f"STUDIO_ENGINE must be A/comedy or B/tech, got {value!r}")
+    return ENGINE_ALIASES[key]
+
+
 @dataclass
 class Settings:
     data_dir: Path = field(default_factory=lambda: Path(_env("STUDIO_DATA_DIR", str(STUDIO_ROOT / "data"))))
@@ -48,9 +66,24 @@ class Settings:
 
     # Script writing goes through any OpenAI-compatible endpoint, by default the
     # freellmapi gateway that lives in this repository.
-    llm_base_url: str | None = field(default_factory=lambda: _env("STUDIO_LLM_BASE_URL"))
-    llm_api_key: str | None = field(default_factory=lambda: _env("STUDIO_LLM_API_KEY"))
-    llm_model: str = field(default_factory=lambda: _env("STUDIO_LLM_MODEL", "auto"))
+    # If STUDIO_LLM_BASE_URL is empty but GEMINI_API_KEY is set, Google's free
+    # Gemini API is used through its official OpenAI-compatible endpoint.
+    llm_base_url: str | None = field(default_factory=lambda: _env("STUDIO_LLM_BASE_URL")
+                                     or (GEMINI_OPENAI_BASE if _env("GEMINI_API_KEY") else None))
+    llm_api_key: str | None = field(default_factory=lambda: _env("STUDIO_LLM_API_KEY") or _env("GEMINI_API_KEY"))
+    llm_model: str = field(default_factory=lambda: _env("STUDIO_LLM_MODEL")
+                           or (GEMINI_DEFAULT_MODEL if _env("GEMINI_API_KEY") and not _env("STUDIO_LLM_BASE_URL")
+                               else "auto"))
+    # Hard ceiling of script-writing calls per engine per day (free quota guard).
+    llm_max_calls_per_day: int = field(default_factory=lambda: int(_env("STUDIO_LLM_MAX_CALLS_PER_DAY", "6")))
+
+    # Which engine this process runs: "comedy" (Motor A) or "tech" (Motor B).
+    # Each engine keeps its own ledger file (history, QC, costs, posts).
+    engine: str | None = field(default_factory=lambda: _engine_name(_env("STUDIO_ENGINE")))
+    # Networks to publish to. Facebook Reels is supported but only listed once the
+    # Facebook page is connected in Metricool.
+    platforms: tuple = field(default_factory=lambda: tuple(
+        p.strip() for p in _env("STUDIO_PLATFORMS", "instagram,youtube,tiktok").split(",") if p.strip()))
 
     # Voice. "google" is the production voice; "gateway" uses freellmapi's
     # /v1/audio/speech; "espeak" is an offline robotic voice for pipeline tests only.
@@ -98,6 +131,8 @@ class Settings:
 
     @property
     def db_path(self) -> Path:
+        if self.engine:
+            return self.data_dir / ENGINE_DB[self.engine]
         return self.data_dir / "studio.db"
 
     @property

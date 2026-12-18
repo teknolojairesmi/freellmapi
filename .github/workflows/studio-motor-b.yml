@@ -1,16 +1,18 @@
-name: Studio (daily videos)
+name: Studio Motor B (teknoloji)
 
-# Daily at 08:00 Istanbul (05:00 UTC): produce 2 tech + 2 comedy videos,
-# QC them, publish what is allowed, sync Metricool status, write the report.
-# Publishing needs either per-video approval or auto mode (see studio/README.md).
+# Motor B runs on its own: own workflow, own ledger (studio/data/motor-b.db
+# kept on branch studio-data-b), own concurrency group, own report.
+# A failure here never touches the other engine.
+# Production: 18:00 Istanbul. Publishing slot: 21:00 Istanbul, and only for
+# videos the user approved (auto mode stays off until the user turns it on).
 on:
   schedule:
-    - cron: "0 5 * * *"
-    - cron: "0 */3 * * *"   # status sync every 3 hours
+    - cron: "0 15 * * *"
+    - cron: "45 */3 * * *"   # status sync
   workflow_dispatch:
     inputs:
       command:
-        description: "daily | publish | sync | report | approve <id> | publish <id> | enable-auto | disable-auto | add <file>"
+        description: "daily | report | check | approve <id> | publish <id> | sync | backup"
         required: true
         default: report
 
@@ -18,29 +20,29 @@ permissions:
   contents: write
 
 concurrency:
-  group: studio
+  group: studio-motor-b
   cancel-in-progress: false
 
 jobs:
-  studio:
+  motor-b:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: studio
     env:
+      STUDIO_ENGINE: B
       STUDIO_DATA_DIR: ${{ github.workspace }}/studio/data
       STUDIO_TIMEZONE: Europe/Istanbul
-      STUDIO_LLM_MODEL: ${{ vars.STUDIO_LLM_MODEL || 'auto' }}
-      STUDIO_TTS_PROVIDER: ${{ vars.STUDIO_TTS_PROVIDER || 'google' }}
+      STUDIO_PLATFORMS: ${{ vars.STUDIO_PLATFORMS || 'instagram,youtube,tiktok' }}
+      STUDIO_LLM_MODEL: ${{ vars.STUDIO_LLM_MODEL }}
+      STUDIO_LLM_MAX_CALLS_PER_DAY: ${{ vars.STUDIO_LLM_MAX_CALLS_PER_DAY || '6' }}
+      STUDIO_TTS_PROVIDER: google
       GOOGLE_TTS_VOICE: ${{ vars.GOOGLE_TTS_VOICE || 'tr-TR-Wavenet-E' }}
-      RUNWAY_MODEL: ${{ vars.RUNWAY_MODEL || 'gen4_turbo' }}
-      RUNWAY_CREDITS_PER_SECOND: ${{ vars.RUNWAY_CREDITS_PER_SECOND || '5' }}
-      RUNWAY_DAILY_CREDIT_CAP: ${{ vars.RUNWAY_DAILY_CREDIT_CAP || '0' }}
-      # Paid generation (Runway) stays off until the user sets this variable to true.
-      STUDIO_PAID_GENERATION: ${{ vars.STUDIO_PAID_GENERATION || 'false' }}
       # Real Google voice synthesis stays off until the user sets this variable to true.
       STUDIO_TTS_ENABLED: ${{ vars.STUDIO_TTS_ENABLED || 'false' }}
+      STUDIO_TTS_FREE_ONLY: "true"
+      STUDIO_PAID_GENERATION: "false"
       STUDIO_AUTO_PUBLISH: ${{ vars.STUDIO_AUTO_PUBLISH || 'false' }}
     steps:
       - uses: actions/checkout@v4
@@ -52,16 +54,16 @@ jobs:
           python-version: "3.12"
 
       - name: Install ffmpeg and fonts
-        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg fonts-inter fonts-dejavu-core espeak-ng
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg fonts-inter fonts-dejavu-core
 
       - name: Install studio
-        run: pip install -r requirements.txt
+        run: pip install -q -r requirements.txt
 
       - name: Restore ledger
         run: |
           mkdir -p data
-          if git fetch --depth=1 origin studio-data 2>/dev/null; then
-            git show FETCH_HEAD:studio.db > data/studio.db || true
+          if git fetch --depth=1 origin studio-data-b 2>/dev/null; then
+            git show FETCH_HEAD:motor-b.db > data/motor-b.db || true
           fi
 
       - name: Pick command
@@ -72,7 +74,7 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             case "$INPUT_COMMAND" in *[\;\&\|\$\`]*) echo "invalid command"; exit 1;; esac
             echo "args=$INPUT_COMMAND" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.event.schedule }}" = "0 5 * * *" ]; then
+          elif [ "${{ github.event.schedule }}" = "0 15 * * *" ]; then
             echo "args=daily" >> "$GITHUB_OUTPUT"
           else
             echo "args=sync" >> "$GITHUB_OUTPUT"
@@ -83,16 +85,16 @@ jobs:
         env:
           STUDIO_LLM_BASE_URL: ${{ secrets.STUDIO_LLM_BASE_URL }}
           STUDIO_LLM_API_KEY: ${{ secrets.STUDIO_LLM_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
           GOOGLE_TTS_CREDENTIALS_JSON: ${{ secrets.GOOGLE_TTS_CREDENTIALS_JSON }}
-          RUNWAY_API_KEY: ${{ secrets.RUNWAY_API_KEY }}
           METRICOOL_USER_TOKEN: ${{ secrets.METRICOOL_USER_TOKEN }}
           METRICOOL_USER_ID: ${{ secrets.METRICOOL_USER_ID }}
           METRICOOL_BLOG_ID: ${{ secrets.METRICOOL_BLOG_ID }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python -m studio ${{ steps.cmd.outputs.args }}
 
-      - name: Archive finished videos (permanent copies)
+      - name: Archive finished videos (permanent copies, never deleted)
         if: always()
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -102,18 +104,23 @@ jobs:
         if: always()
         run: python -m studio report >> "$GITHUB_STEP_SUMMARY" || true
 
-      - name: Save ledger
+      - name: Save ledger (each run adds a commit, so history doubles as a backup)
         if: always()
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          [ -f data/studio.db ] || exit 0
+          [ -f data/motor-b.db ] || exit 0
           tmp=$(mktemp -d)
-          cp data/studio.db "$tmp/"
           cd "$tmp"
-          git init -q -b studio-data
+          git init -q -b studio-data-b
           git config user.name "teknolojai-studio"
           git config user.email "studio@users.noreply.github.com"
-          git add studio.db
-          git commit -q -m "ledger $(date -u +%FT%TZ)"
-          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" studio-data
+          remote="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth=1 "$remote" studio-data-b 2>/dev/null; then
+            git reset -q --soft FETCH_HEAD
+          fi
+          cp "$GITHUB_WORKSPACE/studio/data/motor-b.db" .
+          git add motor-b.db
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Motor B ledger $(date -u +%FT%TZ)"
+          git push -q "$remote" HEAD:studio-data-b

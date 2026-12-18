@@ -6,7 +6,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from . import costs
-from .config import Settings
+from .config import ENGINE_LABEL, Settings
 from .db import Ledger
 
 STATUS_TR = {
@@ -21,10 +21,18 @@ POST_TR = {"pending": "gönderiliyor", "scheduled": "planlandı", "published": "
 def daily(settings: Settings, ledger: Ledger, day: str | None = None) -> str:
     day = day or datetime.now(ZoneInfo(settings.timezone)).strftime("%Y%m%d")
     vids = ledger.videos_created_on(day)
-    lines = [f"# Günlük rapor {day[:4]}-{day[4:6]}-{day[6:]}", ""]
+    if settings.engine:
+        vids = [v for v in vids if v["engine"] == settings.engine]
+        title = f"# {ENGINE_LABEL[settings.engine]} günlük rapor {day[:4]}-{day[4:6]}-{day[6:]}"
+    else:
+        title = f"# Günlük rapor {day[:4]}-{day[4:6]}-{day[6:]}"
+    lines = [title, ""]
     tech = sum(1 for v in vids if v["engine"] == "tech")
     comedy = sum(1 for v in vids if v["engine"] == "comedy")
-    lines.append(f"Üretim: {len(vids)}/4 video (teknoloji {tech}/2, komedi {comedy}/2)")
+    if settings.engine:
+        lines.append(f"Üretim: {len(vids)}/1 video")
+    else:
+        lines.append(f"Üretim: {len(vids)}/2 video (Motor A komedi {comedy}/1, Motor B teknoloji {tech}/1)")
     lines.append("")
     for v in vids:
         lines.append(f"## {v['id']}")

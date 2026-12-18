@@ -34,11 +34,19 @@ def check_ffmpeg(s: Settings) -> dict:
 def check_llm(s: Settings) -> dict:
     """GET /models: free on every OpenAI-compatible API."""
     if not s.llm_base_url:
-        return _row("Senaryo modeli", MISSING, "STUDIO_LLM_BASE_URL boş")
+        return _row("Senaryo modeli", MISSING, "GEMINI_API_KEY (veya STUDIO_LLM_BASE_URL) boş")
+    name = "Senaryo modeli (Gemini)" if "generativelanguage.googleapis.com" in s.llm_base_url else "Senaryo modeli"
     try:
         h = {"Authorization": f"Bearer {s.llm_api_key}"} if s.llm_api_key else {}
         r = requests.get(s.llm_base_url.rstrip("/") + "/models", headers=h, timeout=20)
-        return _row("Senaryo modeli", OK if r.ok else FAIL, f"GET /models HTTP {r.status_code}")
+        if not r.ok:
+            return _row(name, FAIL, f"GET /models HTTP {r.status_code}")
+        ids = [m.get("id", "") for m in (r.json().get("data") or [])]
+        want = s.llm_model
+        has = any(i == want or i.endswith("/" + want) for i in ids) or want == "auto"
+        return _row(name, OK if has else FAIL,
+                    f"GET /models HTTP 200, {len(ids)} model; '{want}' {'var' if has else 'YOK'}"
+                    + ("" if has else "; örnek: " + ", ".join(i.split("/")[-1] for i in ids if "flash" in i)[:300]))
     except requests.RequestException as exc:
         return _row("Senaryo modeli", FAIL, type(exc).__name__)
 
@@ -132,7 +140,8 @@ def check_metricool(s: Settings) -> dict:
 
 
 def check_safety(s: Settings) -> dict:
-    return _row("Güvenlik", OK, f"dry_run={s.dry_run}, auto_publish={s.auto_publish}, "
+    return _row("Güvenlik", OK, f"motor={s.engine or 'ikisi'}, platformlar={','.join(s.platforms)}, "
+                f"dry_run={s.dry_run}, auto_publish={s.auto_publish}, "
                 f"paid_generation={s.paid_generation}, tts_enabled={s.tts_enabled}")
 
 

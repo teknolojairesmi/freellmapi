@@ -62,8 +62,10 @@ jobs:
           METRICOOL_BLOG_ID: ${{ secrets.METRICOOL_BLOG_ID }}
         run: python -m studio check --only metricool --annotate || true
 
-      - name: Script model connection (free GET /models)
+      - name: Script model connection (free GET /models, Gemini or other)
         env:
           STUDIO_LLM_BASE_URL: ${{ secrets.STUDIO_LLM_BASE_URL }}
           STUDIO_LLM_API_KEY: ${{ secrets.STUDIO_LLM_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          STUDIO_LLM_MODEL: ${{ vars.STUDIO_LLM_MODEL }}
         run: python -m studio check --only llm --annotate || true

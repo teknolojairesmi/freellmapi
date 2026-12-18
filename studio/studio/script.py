@@ -18,6 +18,17 @@ from .config import STUDIO_ROOT, Settings
 
 PROMPTS = STUDIO_ROOT / "prompts"
 PLATFORMS = ("youtube", "instagram", "tiktok")
+# Facebook Reels is optional: its caption is checked when present and the
+# publisher only posts there when STUDIO_PLATFORMS lists it.
+OPTIONAL_PLATFORMS = ("facebook",)
+
+# Format lock: each engine has its own format, and fields that belong to the
+# other engine are rejected so the two can never be mixed.
+FORBIDDEN_SCENE_FIELDS = {
+    "comedy": ("narration", "onscreen", "subtitles", "accent"),
+    "tech": ("action", "dialogue", "camera", "expression"),
+}
+FORBIDDEN_SCRIPT_FIELDS = {"comedy": ("subtitles", "narration"), "tech": ("characters",)}
 
 
 class ScriptError(ValueError):
@@ -51,6 +62,16 @@ def validate(script: dict[str, Any], engine: str) -> list[str]:
             problems.append(f"missing field: {key}")
     if problems:
         return problems
+
+    if script.get("engine") and script["engine"] != engine:
+        problems.append(f"script is for engine '{script['engine']}', not '{engine}'")
+    for key in FORBIDDEN_SCRIPT_FIELDS.get(engine, ()):
+        if key in script:
+            problems.append(f"format lock: '{key}' is not allowed in the {engine} engine")
+    for i, sc in enumerate(script["scenes"], 1):
+        bad = [k for k in FORBIDDEN_SCENE_FIELDS.get(engine, ()) if k in sc]
+        if bad:
+            problems.append(f"format lock: scene {i} has {', '.join(bad)} (not allowed in the {engine} engine)")
 
     if len(script["titles"]) != 3:
         problems.append("titles must have exactly 3 alternatives")
@@ -96,7 +117,14 @@ def validate(script: dict[str, Any], engine: str) -> list[str]:
         problems.append("tiktok needs hashtags")
 
     texts = [yt.get("description", "").strip(), ig.get("caption", "").strip(), tt.get("caption", "").strip()]
-    if len({t.lower() for t in texts}) < 3:
+    if "facebook" in caps:
+        fb = caps["facebook"]
+        if not fb.get("caption", "").strip():
+            problems.append("facebook.caption empty")
+        elif len(render_caption("facebook", fb)) > 2200:
+            problems.append("facebook caption > 2200 chars")
+        texts.append(fb.get("caption", "").strip())
+    if len({t.lower() for t in texts}) < len(texts):
         problems.append("platform captions must all be different")
     return problems
 
@@ -146,8 +174,20 @@ def _extract_json(text: str) -> dict[str, Any]:
     return json.loads(text[start:end + 1])
 
 
+def _count_call(settings: Settings, ledger: Any) -> None:
+    """Free-quota guard: at most STUDIO_LLM_MAX_CALLS_PER_DAY script calls per engine."""
+    if ledger is None:
+        return
+    from datetime import datetime, timezone
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    used = ledger.day_units("llm", day)
+    if used >= settings.llm_max_calls_per_day:
+        raise ScriptError(f"daily script-call limit reached ({int(used)}/{settings.llm_max_calls_per_day})")
+    ledger.add_cost("llm", 1, "request", 0.0)
+
+
 def generate(settings: Settings, engine: str, avoid_topics: list[str], trend_notes: str = "",
-             attempts: int = 3) -> dict[str, Any]:
+             attempts: int = 3, ledger: Any = None) -> dict[str, Any]:
     system = (PROMPTS / f"{engine}_system.md").read_text(encoding="utf-8")
     user = (
         "Daha önce işlenen konular (bunları ve benzerlerini TEKRAR ETME):\n- "
@@ -157,6 +197,7 @@ def generate(settings: Settings, engine: str, avoid_topics: list[str], trend_not
     )
     last: list[str] = []
     for _ in range(attempts):
+        _count_call(settings, ledger)
         script = _extract_json(_chat(settings, system, user))
         script["engine"] = engine
         last = validate(script, engine)

@@ -145,5 +145,143 @@ class GoogleTTSGuardTests(unittest.TestCase):
         self.assertEqual(mask("bad key AIzaSECRET", s), "bad key ***")
 
 
+COMEDY = {
+    "engine": "comedy", "topic": "Kemal bulaşık makinesi", "idea": "Kemal makineyi çalıştıramaz",
+    "titles": ["a", "b", "c"], "thumbnail_idea": "köpük", "hook": "köpük patlar",
+    "scenes": [{"duration": 5, "camera": "dolly in", "action": f"aksiyon {i}", "expression": "şaşkın",
+                "dialogue": "", "sfx": "pop", "visual_prompt": "kitchen"} for i in range(4)],
+    "cta": "Siz olsanız ne yapardınız?", "sound_design": "komik müzik",
+    "captions": {
+        "youtube": {"title": "Kemal ve bulaşık", "description": "yt metni", "tags": ["komedi"],
+                    "hashtags": ["#shorts"]},
+        "instagram": {"caption": "ig metni", "hashtags": ["#a", "#b", "#c", "#d", "#e"]},
+        "tiktok": {"caption": "tt metni", "hashtags": ["#komedi"]},
+        "facebook": {"caption": "fb metni", "hashtags": ["#komedi"]},
+    },
+}
+
+
+def _settings(**kw):
+    from studio.config import Settings
+    s = Settings()
+    for k, v in kw.items():
+        setattr(s, k, v)
+    return s
+
+
+class EngineSeparationTests(unittest.TestCase):
+    def test_comedy_example_is_valid(self):
+        self.assertEqual(validate(COMEDY, "comedy"), [])
+
+    def test_tech_format_is_rejected_in_comedy(self):
+        bad = json.loads(json.dumps(COMEDY))
+        bad["scenes"][0]["narration"] = "anlatıcı"
+        bad["scenes"][1]["onscreen"] = "YAZI"
+        self.assertTrue(any("format lock" in p for p in validate(bad, "comedy")))
+
+    def test_comedy_format_is_rejected_in_tech(self):
+        bad = json.loads(json.dumps(EXAMPLE))
+        bad["scenes"][0]["dialogue"] = "replik"
+        bad["scenes"][0]["camera"] = "pan"
+        self.assertTrue(any("format lock" in p for p in validate(bad, "tech")))
+
+    def test_script_for_other_engine_is_rejected(self):
+        self.assertTrue(any("not 'tech'" in p for p in validate(COMEDY, "tech")))
+
+    def test_each_engine_has_its_own_ledger(self):
+        from studio.config import _engine_name
+        with tempfile.TemporaryDirectory() as d:
+            a = _settings(data_dir=Path(d), engine=_engine_name("A"))
+            b = _settings(data_dir=Path(d), engine=_engine_name("B"))
+            self.assertEqual(a.db_path.name, "motor-a.db")
+            self.assertEqual(b.db_path.name, "motor-b.db")
+            with self.assertRaises(ValueError):
+                _engine_name("C")
+
+    def test_register_refuses_other_engine(self):
+        from studio import pipeline
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech")
+            with self.assertRaises(ValueError):
+                pipeline.register(s, Ledger(s.db_path), COMEDY)
+
+    def test_fixed_slots_per_engine(self):
+        from studio.publisher import next_slot
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d))
+            led = Ledger(Path(d) / "x.db")
+            self.assertTrue(next_slot(s, led, "comedy").endswith("T20:00:00"))
+            self.assertTrue(next_slot(s, led, "tech").endswith("T21:00:00"))
+
+    def test_comedy_is_skipped_without_paid_or_free_renderer(self):
+        from studio.scheduler import run_engine
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="comedy", paid_generation=False, llm_base_url="http://x")
+            out = run_engine(s, Ledger(s.db_path), "comedy")
+            self.assertEqual(out["produced"], [])
+            self.assertIn("ücretli", out["skipped"][0])
+
+    def test_one_engine_failing_does_not_stop_the_other(self):
+        from studio import scheduler
+        calls = []
+
+        def fake(settings, ledger, engine):
+            calls.append(engine)
+            if engine == "comedy":
+                raise RuntimeError("boom")
+            return {"engine": engine, "produced": [], "skipped": []}
+        orig = scheduler.run_engine
+        scheduler.run_engine = fake
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                s = _settings(data_dir=Path(d), engine=None, metricool_token=None)
+                out = scheduler.run_daily(s, Ledger(Path(d) / "x.db"))
+        finally:
+            scheduler.run_engine = orig
+        self.assertEqual(calls, ["comedy", "tech"])
+        self.assertEqual(out["engines"][0]["error"], "boom")
+
+    def test_facebook_reel_payload(self):
+        p = build_payload("facebook", "fb", "https://x/v.mp4", "2026-12-20T20:00:00", "Europe/Istanbul",
+                          COMEDY, "comedy")
+        self.assertEqual(p["facebookData"], {"type": "REEL"})
+        self.assertEqual(p["providers"], [{"network": "facebook"}])
+
+    def test_daily_script_call_cap(self):
+        from studio.script import ScriptError, _count_call
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(llm_max_calls_per_day=2)
+            led = Ledger(Path(d) / "x.db")
+            _count_call(s, led)
+            _count_call(s, led)
+            with self.assertRaises(ScriptError):
+                _count_call(s, led)
+
+    def test_ledger_backup(self):
+        with tempfile.TemporaryDirectory() as d:
+            led = Ledger(Path(d) / "motor-b.db")
+            led.log("info", "x")
+            dest = led.backup(Path(d) / "backups")
+            self.assertTrue(dest.exists() and dest.name.startswith("motor-b-"))
+
+
+class GeminiConfigTests(unittest.TestCase):
+    def test_gemini_key_selects_official_openai_endpoint(self):
+        import os
+        from studio.config import GEMINI_OPENAI_BASE, Settings
+        saved = {k: os.environ.pop(k, None) for k in ("STUDIO_LLM_BASE_URL", "STUDIO_LLM_API_KEY", "STUDIO_LLM_MODEL")}
+        os.environ["GEMINI_API_KEY"] = "test-key"
+        try:
+            s = Settings()
+            self.assertEqual(s.llm_base_url, GEMINI_OPENAI_BASE)
+            self.assertEqual(s.llm_api_key, "test-key")
+            self.assertTrue(s.llm_model.startswith("gemini"))
+        finally:
+            os.environ.pop("GEMINI_API_KEY")
+            for k, v in saved.items():
+                if v is not None:
+                    os.environ[k] = v
+
+
 if __name__ == "__main__":
     unittest.main()

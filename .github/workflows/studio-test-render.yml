@@ -28,6 +28,7 @@ jobs:
         working-directory: studio
     env:
       STUDIO_DATA_DIR: /tmp/studio-test
+      STUDIO_ENGINE: B   # Motor B only; Motor A has no free renderer yet
       STUDIO_TIMEZONE: Europe/Istanbul
       STUDIO_PAID_GENERATION: "false"
       STUDIO_AUTO_PUBLISH: "false"

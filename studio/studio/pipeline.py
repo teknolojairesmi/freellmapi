@@ -30,6 +30,8 @@ def new_video_id(settings: Settings, ledger: Ledger, engine: str, topic: str) ->
 
 def register(settings: Settings, ledger: Ledger, script: dict) -> str:
     engine = script["engine"]
+    if settings.engine and engine != settings.engine:
+        raise ValueError(f"this run is engine '{settings.engine}', script is '{engine}' (engines are kept separate)")
     problems = validate(script, engine)
     if problems:
         raise ValueError("script invalid: " + "; ".join(problems))
@@ -204,8 +206,10 @@ def write_delivery(out: Path, video_id: str, script: dict, report: dict) -> None
               f"**10. YouTube:** {caps['youtube']['title']}", "", render_caption("youtube", caps["youtube"]),
               "", "Etiketler: " + ", ".join(caps["youtube"].get("tags", [])), "",
               "**11. Instagram:**", "", render_caption("instagram", caps["instagram"]), "",
-              "**12. TikTok:**", "", render_caption("tiktok", caps["tiktok"]), "",
-              "**13. Yayın durumu:** henüz planlanmadı (onay bekliyor)"]
+              "**12. TikTok:**", "", render_caption("tiktok", caps["tiktok"]), ""]
+    if "facebook" in caps:
+        lines += ["**12b. Facebook Reels:**", "", render_caption("facebook", caps["facebook"]), ""]
+    lines += ["**13. Yayın durumu:** henüz planlanmadı (onay bekliyor)"]
     (out / "delivery.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 

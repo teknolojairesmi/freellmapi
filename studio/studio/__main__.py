@@ -6,7 +6,9 @@
   generate <tech|comedy>   write a new script with the LLM and register it
   test-render <script.json> register (or reuse) a tech script, produce it once, print QC
   produce <video_id>       voice, sound, render and QC one video
-  daily                    plan + produce today's quota (2 tech, 2 comedy)
+  daily                    produce today's quota: 1 video for the engine in STUDIO_ENGINE
+                           (A = 3D comedy, B = tech); both engines, isolated, if unset
+  backup                   copy this engine's ledger to data/backups/ (dated, kept)
   archive                  upload finished videos to the permanent media release
   approve <video_id>       mark a QC-passed video as approved by the user
   publish [video_id]       upload + schedule approved videos on Metricool
@@ -59,7 +61,7 @@ def main(argv: list[str]) -> int:
         from .script import generate
         engine = args[0]
         from .trends import notes
-        script = generate(s, engine, ledger.recent_topics(engine), notes(s, ledger, engine))
+        script = generate(s, engine, ledger.recent_topics(engine), notes(s, ledger, engine), ledger=ledger)
         print(pipeline.register(s, ledger, script))
     elif cmd == "test-render":
         from .script import topic_key
@@ -79,6 +81,8 @@ def main(argv: list[str]) -> int:
     elif cmd == "daily":
         from .scheduler import run_daily
         print(json.dumps(run_daily(s, ledger), ensure_ascii=False, indent=2))
+    elif cmd == "backup":
+        print(ledger.backup(s.data_dir / "backups"))
     elif cmd == "archive":
         from .storage import archive_all
         print(json.dumps(archive_all(s, ledger), ensure_ascii=False, indent=2))
@@ -91,6 +95,9 @@ def main(argv: list[str]) -> int:
         print(json.dumps(publish_ready(s, ledger, args[0] if args else None), ensure_ascii=False, indent=2))
     elif cmd == "sync":
         from .publisher import sync_status
+        if not s.metricool_token:
+            print("Metricool bağlı değil; durum senkronu atlandı")
+            return 0
         print(json.dumps(sync_status(s, ledger), ensure_ascii=False, indent=2))
     elif cmd == "brands":
         from .metricool import Metricool

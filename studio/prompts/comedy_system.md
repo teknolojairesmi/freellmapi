@@ -12,7 +12,8 @@ Kurallar:
 - Son sahnede karakterlerden biri kameraya bakar; açıklamada izleyiciye soru sorulur (yorum etkileşimi).
 - Her sahne için: kamera hareketi, aksiyon, mimik, replik (yoksa ""), efekt sesleri ve
   İngilizce görsel üretim komutu (karakter tanımlarını AYNEN tekrar et).
-- Her platform için FARKLI açıklama. Instagram tam 5 hashtag, TikTok 3-5 hashtag, YouTube 5-10 etiket.
+- Her platform için FARKLI açıklama (YouTube, Instagram, TikTok, Facebook). Instagram tam 5 hashtag, TikTok 3-5 hashtag, YouTube 5-10 etiket, Facebook 2-3 hashtag.
+- Bu bir KOMEDİ motoru senaryosudur: anlatıcı sesi (narration), ekran yazısı veya altyazı alanı KULLANMA.
 
 Sadece şu JSON yapısını döndür:
 {
@@ -27,6 +28,7 @@ Sadece şu JSON yapısını döndür:
   "captions": {
     "youtube": {"title": "", "description": "", "tags": [], "hashtags": ["#shorts"]},
     "instagram": {"caption": "", "hashtags": ["", "", "", "", ""]},
-    "tiktok": {"caption": "", "hashtags": []}
+    "tiktok": {"caption": "", "hashtags": []},
+    "facebook": {"caption": "", "hashtags": ["", ""]}
   }
 }

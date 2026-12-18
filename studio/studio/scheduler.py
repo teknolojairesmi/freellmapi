@@ -1,57 +1,84 @@
-"""Daily run: 2 tech + 2 comedy, produce, QC, then publish what is allowed."""
+"""Daily run, one engine at a time.
+
+Motor A (comedy) and Motor B (tech) each produce 1 video a day, in their own
+workflow, with their own ledger file. A failure in one engine is caught and
+reported and never stops the other one.
+"""
 from __future__ import annotations
 
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from . import google_auth, pipeline, publisher, report, trends
-from .config import Settings
+from .config import ENGINE_LABEL, Settings
 from .db import Ledger
 from .script import ScriptError, generate
 
-QUOTA = {"tech": 2, "comedy": 2}
+QUOTA = {"comedy": 1, "tech": 1}
+
+
+def blocked_reason(settings: Settings, engine: str) -> str | None:
+    """Why this engine cannot produce today (None = it can)."""
+    if engine == "comedy":
+        # No free 3D renderer is wired in yet; the Runway path stays behind the
+        # paid-generation switch, which only the user may turn on.
+        if not settings.paid_generation:
+            return "ücretsiz 3D render motoru henüz bağlı değil; ücretli üretim (Runway) kapalı"
+        if not settings.runway_api_key:
+            return "RUNWAY_API_KEY yok"
+    if engine == "tech" and settings.tts_provider == "google":
+        if not settings.tts_enabled:
+            return "Google seslendirme kapalı (STUDIO_TTS_ENABLED)"
+        if not google_auth.configured(settings):
+            return "Google TTS anahtarı yok"
+    if not settings.llm_base_url:
+        return "senaryo modeli bağlı değil (GEMINI_API_KEY veya STUDIO_LLM_BASE_URL)"
+    return None
+
+
+def run_engine(settings: Settings, ledger: Ledger, engine: str) -> dict:
+    day = datetime.now(ZoneInfo(settings.timezone)).strftime("%Y%m%d")
+    out: dict = {"engine": engine, "label": ENGINE_LABEL[engine], "produced": [], "skipped": []}
+    reason = blocked_reason(settings, engine)
+    if reason:
+        out["skipped"].append(reason)
+        ledger.log("info", f"{engine} skipped: {reason}")
+        return out
+    have = sum(1 for v in ledger.videos_created_on(day) if v["engine"] == engine)
+    for _ in range(max(QUOTA[engine] - have, 0)):
+        try:
+            script = generate(settings, engine, ledger.recent_topics(engine),
+                              trends.notes(settings, ledger, engine), ledger=ledger)
+            vid = pipeline.register(settings, ledger, script)
+        except (ScriptError, ValueError) as exc:
+            ledger.log("error", f"{engine} script failed: {exc}")
+            out["skipped"].append(str(exc))
+            continue
+        res = pipeline.produce(settings, ledger, vid)
+        out["produced"].append({"id": vid, "qc": res.get("ok"), "problems": res.get("problems")})
+    return out
 
 
 def run_daily(settings: Settings, ledger: Ledger) -> dict:
     day = datetime.now(ZoneInfo(settings.timezone)).strftime("%Y%m%d")
-    summary: dict = {"day": day, "produced": [], "skipped": [], "published": []}
-    for engine, quota in QUOTA.items():
-        if engine == "comedy" and not settings.paid_generation:
-            summary["skipped"].append("comedy: paid generation disabled (STUDIO_PAID_GENERATION)")
-            ledger.log("info", "comedy skipped: paid generation disabled")
-            continue
-        if engine == "comedy" and not settings.runway_api_key:
-            summary["skipped"].append("comedy: RUNWAY_API_KEY not configured")
-            ledger.log("warn", "comedy skipped: Runway not configured")
-            continue
-        if engine == "tech" and settings.tts_provider == "google" and not settings.tts_enabled:
-            summary["skipped"].append("tech: Google voice disabled (STUDIO_TTS_ENABLED)")
-            ledger.log("info", "tech skipped: Google voice disabled")
-            continue
-        if engine == "tech" and settings.tts_provider == "google" and not google_auth.configured(settings):
-            summary["skipped"].append("tech: Google TTS credentials not configured")
-            ledger.log("warn", "tech skipped: Google TTS not configured")
-            continue
-        have = sum(1 for v in ledger.videos_created_on(day) if v["engine"] == engine)
-        for _ in range(max(quota - have, 0)):
-            try:
-                script = generate(settings, engine, ledger.recent_topics(engine), trends.notes(settings, ledger, engine))
-                vid = pipeline.register(settings, ledger, script)
-            except (ScriptError, ValueError) as exc:
-                ledger.log("error", f"{engine} script failed: {exc}")
-                summary["skipped"].append(f"{engine}: {exc}")
-                continue
-            res = pipeline.produce(settings, ledger, vid)
-            summary["produced"].append({"id": vid, "qc": res.get("ok"), "problems": res.get("problems")})
+    engines = [settings.engine] if settings.engine else list(QUOTA)
+    summary: dict = {"day": day, "engines": [], "published": []}
+    for engine in engines:
+        try:
+            summary["engines"].append(run_engine(settings, ledger, engine))
+        except Exception as exc:  # noqa: BLE001 - isolate engines from each other
+            ledger.log("error", f"{engine} run failed: {exc}")
+            summary["engines"].append({"engine": engine, "error": str(exc)})
     # Publish only approved videos, or everything QC-passed once auto mode is on.
     try:
         summary["published"] = publisher.publish_ready(settings, ledger)
     except Exception as exc:  # noqa: BLE001
         ledger.log("error", f"publish step failed: {exc}")
         summary["published"] = [f"ERROR: {exc}"]
-    try:
-        publisher.sync_status(settings, ledger)
-    except Exception as exc:  # noqa: BLE001
-        ledger.log("warn", f"status sync skipped: {exc}")
+    if settings.metricool_token:
+        try:
+            publisher.sync_status(settings, ledger)
+        except Exception as exc:  # noqa: BLE001
+            ledger.log("warn", f"status sync skipped: {exc}")
     summary["report"] = report.daily(settings, ledger, day)
     return summary

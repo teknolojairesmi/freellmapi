@@ -18,10 +18,11 @@ from . import storage
 from .config import Settings
 from .db import Ledger
 from .metricool import Metricool, MetricoolError, build_payload, parse_post
-from .script import PLATFORMS, render_caption
+from .script import render_caption
 
-# Local publishing slots (Europe/Istanbul by default): morning, lunch, evening, night.
-SLOTS = ["09:30", "13:00", "18:30", "21:30"]
+# One fixed daily publishing time per engine (Europe/Istanbul by default):
+# Motor A (3D comedy) at 20:00, Motor B (technology) at 21:00.
+ENGINE_SLOTS = {"comedy": "20:00", "tech": "21:00"}
 MIN_LEAD = timedelta(minutes=20)
 
 
@@ -40,13 +41,14 @@ def auto_mode(settings: Settings, ledger: Ledger) -> bool:
     return settings.auto_publish and ledger.get_setting("auto_publish_approved_by_user") == "yes"
 
 
-def next_slot(settings: Settings, ledger: Ledger) -> str:
+def next_slot(settings: Settings, ledger: Ledger, engine: str = "tech") -> str:
+    """Next free daily slot of this engine (one video per engine per day)."""
     tz = ZoneInfo(settings.timezone)
     now = datetime.now(tz)
     taken = {r["scheduled_for"] for r in ledger.posts() if r["scheduled_for"]}
     for day in range(0, 14):
         d = (now + timedelta(days=day)).date()
-        for hm in SLOTS:
+        for hm in [ENGINE_SLOTS[engine]]:
             h, m = map(int, hm.split(":"))
             dt = datetime(d.year, d.month, d.day, h, m, tzinfo=tz)
             key = dt.strftime("%Y-%m-%dT%H:%M:%S")
@@ -70,10 +72,16 @@ def publish_video(settings: Settings, ledger: Ledger, video_id: str, private_tes
     else:
         url = v["public_url"]
 
-    when = when or next_slot(settings, ledger)
+    if settings.engine and v["engine"] != settings.engine:
+        raise ValueError(f"{video_id} belongs to engine '{v['engine']}', this run is '{settings.engine}'")
+    when = when or next_slot(settings, ledger, v["engine"])
     client = None if settings.dry_run else Metricool.from_settings(settings)
     ok_all = True
-    for platform in PLATFORMS:
+    for platform in settings.platforms:
+        if platform not in script["captions"]:
+            result["platforms"][platform] = "skipped (no caption for this platform)"
+            ledger.log("warn", f"{platform}: no caption in script, not posted", video_id)
+            continue
         caption = render_caption(platform, script["captions"][platform])
         existing = ledger.get_post(video_id, platform)
         if existing and existing["status"] in ("scheduled", "published", "pending"):
@@ -111,12 +119,16 @@ def publish_ready(settings: Settings, ledger: Ledger, video_id: str | None = Non
                   private_test: bool = False) -> list[dict]:
     if video_id:
         v = ledger.get_video(video_id)
+        if not v:
+            raise ValueError(f"{video_id} is not in this engine's ledger ({settings.db_path.name})")
         if v["status"] not in ("approved", "scheduled") and not (auto_mode(settings, ledger) and v["status"] == "qc_passed"):
             raise ValueError(f"{video_id} is '{v['status']}'; it needs user approval first")
         return [publish_video(settings, ledger, video_id, private_test)]
     todo = list(ledger.videos("approved"))
     if auto_mode(settings, ledger):
         todo += list(ledger.videos("qc_passed"))
+    if settings.engine:
+        todo = [v for v in todo if v["engine"] == settings.engine]
     return [publish_video(settings, ledger, v["id"], private_test) for v in todo]
 
 
@@ -138,7 +150,8 @@ def sync_status(settings: Settings, ledger: Ledger) -> list[dict]:
             ledger.log("error", f"{p['platform']} publish failed: {info['detail']}", p["video_id"])
         out.append({"video_id": p["video_id"], "platform": p["platform"], "status": status, "link": info["link"]})
     for v in ledger.videos("scheduled"):
-        rows = [ledger.get_post(v["id"], pl) for pl in PLATFORMS]
-        if all(r and r["status"] == "published" for r in rows):
+        rows = [ledger.get_post(v["id"], pl) for pl in settings.platforms]
+        rows = [r for r in rows if r]
+        if rows and all(r["status"] == "published" for r in rows):
             ledger.update_video(v["id"], status="published")
     return out

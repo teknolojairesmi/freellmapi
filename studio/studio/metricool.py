@@ -101,6 +101,8 @@ def build_payload(platform: str, text: str, media_url: str, when_local: str, tim
             "category": "SCIENCE_TECHNOLOGY" if engine == "tech" else "COMEDY",
             "madeForKids": False,
         }
+    elif platform == "facebook":
+        payload["facebookData"] = {"type": "REEL"}
     elif platform == "tiktok":
         payload["tiktokData"] = {
             "privacyOption": "SELF_ONLY" if private_test else "PUBLIC_TO_EVERYONE",
