@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 16949,
+  "chars": 18757,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -60,6 +60,12 @@
     "at": "2026-12-18T18:51:37+00:00",
     "chars": 1836,
     "source": "tech:20261218-tech-02-anthropic-biyolojik-kesif-devrim",
+    "run": "50364034472"
+   },
+   {
+    "at": "2026-12-18T18:53:14+00:00",
+    "chars": 1808,
+    "source": "tech:20261218-tech-03-yapay-zekada-dogrulama-paradoksu",
     "run": "50364034472"
    }
   ]
