@@ -17,7 +17,7 @@ def run_daily(settings: Settings, ledger: Ledger) -> dict:
     summary: dict = {"day": day, "produced": [], "skipped": [], "published": []}
     for engine, quota in QUOTA.items():
         if engine == "comedy" and not settings.runway_api_key:
-            summary["skipped"].append("comedy: RUNWAYML_API_SECRET not configured")
+            summary["skipped"].append("comedy: RUNWAY_API_KEY not configured")
             ledger.log("warn", "comedy skipped: Runway not configured")
             continue
         if engine == "tech" and settings.tts_provider == "google" and not settings.google_tts_api_key:

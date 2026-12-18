@@ -38,7 +38,7 @@ senaryo (LLM, trend notları, tekrar engeli)
 | `GOOGLE_TTS_API_KEY` | secret | Google Cloud projesinde Text-to-Speech API açık, API anahtarı bu API ile sınırlı |
 | `STUDIO_LLM_BASE_URL` / `STUDIO_LLM_API_KEY` | secret | Senaryo modeli. Örn. Gemini'nin OpenAI uyumlu ucu `https://generativelanguage.googleapis.com/v1beta/openai` |
 | `METRICOOL_USER_TOKEN`, `METRICOOL_USER_ID`, `METRICOOL_BLOG_ID` | secret | Metricool Advanced/Custom plan, Hesap ayarları > API |
-| `RUNWAYML_API_SECRET` | secret | Runway geliştirici portalı API anahtarı (komedi motoru) |
+| `RUNWAY_API_KEY` | secret | Runway geliştirici portalı API anahtarı (komedi motoru) |
 | `RUNWAY_DAILY_CREDIT_CAP` | variable | Günlük kredi sınırı, örn. `450` |
 | `RUNWAY_MODEL` | variable | `gen4_turbo` (5 kredi/sn, sessiz) veya `veo3.1_fast` (15 kredi/sn, sesli diyalog) |
 | `STUDIO_AUTO_PUBLISH` | variable | `true` yalnızca kullanıcı otomatik moda onay verdikten sonra |

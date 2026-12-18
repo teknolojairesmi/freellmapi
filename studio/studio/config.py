@@ -22,7 +22,9 @@ def _load_dotenv(path: Path) -> None:
             os.environ[key] = value
 
 
+# studio/.env first, then the repository root .env (both git-ignored).
 _load_dotenv(Path(os.environ.get("STUDIO_ENV_FILE", str(STUDIO_ROOT / ".env"))))
+_load_dotenv(STUDIO_ROOT.parent / ".env")
 
 
 def _env(name: str, default: str | None = None) -> str | None:
@@ -59,7 +61,9 @@ class Settings:
     google_tts_free_chars_month: int = field(default_factory=lambda: int(_env("GOOGLE_TTS_FREE_CHARS", "4000000")))
 
     # Runway (3D comedy engine).
-    runway_api_key: str | None = field(default_factory=lambda: _env("RUNWAYML_API_SECRET"))
+    # RUNWAY_API_KEY is the name used in .env and GitHub secrets; RUNWAYML_API_SECRET
+    # (the official SDK's name) is accepted too.
+    runway_api_key: str | None = field(default_factory=lambda: _env("RUNWAY_API_KEY") or _env("RUNWAYML_API_SECRET"))
     runway_model: str = field(default_factory=lambda: _env("RUNWAY_MODEL", "gen4_turbo"))
     runway_credits_per_second: float = field(default_factory=lambda: float(_env("RUNWAY_CREDITS_PER_SECOND", "5")))
     runway_daily_credit_cap: int = field(default_factory=lambda: int(_env("RUNWAY_DAILY_CREDIT_CAP", "0")))

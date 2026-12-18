@@ -37,7 +37,7 @@ jobs:
       STUDIO_TTS_PROVIDER: ${{ vars.STUDIO_TTS_PROVIDER || 'google' }}
       GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
       GOOGLE_TTS_VOICE: ${{ vars.GOOGLE_TTS_VOICE || 'tr-TR-Wavenet-E' }}
-      RUNWAYML_API_SECRET: ${{ secrets.RUNWAYML_API_SECRET }}
+      RUNWAY_API_KEY: ${{ secrets.RUNWAY_API_KEY }}
       RUNWAY_MODEL: ${{ vars.RUNWAY_MODEL || 'gen4_turbo' }}
       RUNWAY_CREDITS_PER_SECOND: ${{ vars.RUNWAY_CREDITS_PER_SECOND || '5' }}
       RUNWAY_DAILY_CREDIT_CAP: ${{ vars.RUNWAY_DAILY_CREDIT_CAP || '0' }}

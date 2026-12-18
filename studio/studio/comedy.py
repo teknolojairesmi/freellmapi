@@ -42,7 +42,7 @@ class RunwayError(RuntimeError):
 class Runway:
     def __init__(self, s: Settings, ledger: Ledger, video_id: str | None):
         if not s.runway_api_key:
-            raise RunwayError("RUNWAYML_API_SECRET is not set: the comedy engine cannot render")
+            raise RunwayError("RUNWAY_API_KEY is not set: the comedy engine cannot render")
         self.s, self.ledger, self.video_id = s, ledger, video_id
         self.h = {"Authorization": f"Bearer {s.runway_api_key}", "X-Runway-Version": VERSION,
                   "Content-Type": "application/json"}

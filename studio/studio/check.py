@@ -48,7 +48,7 @@ def run(s: Settings) -> list[dict]:
 
     # Runway: organization endpoint returns the credit balance (free).
     if not s.runway_api_key:
-        rows.append(_row("Runway", MISSING, "RUNWAYML_API_SECRET boş"))
+        rows.append(_row("Runway", MISSING, "RUNWAY_API_KEY boş"))
     else:
         try:
             r = requests.get("https://api.dev.runwayml.com/v1/organization", timeout=20, headers={
