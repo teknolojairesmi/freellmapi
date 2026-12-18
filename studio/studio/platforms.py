@@ -140,8 +140,9 @@ def youtube_publish(settings: Settings, path: Path, cap: dict[str, Any], descrip
         return {**out, "status": "uploaded", "privacy": f"okunamadı: {type(exc).__name__}"}
     privacy = st.get("privacy")
     if st.get("upload") in ("failed", "rejected"):
-        raise PlatformError(f"YouTube: upload {st.get('upload')}")
-    state = "published" if privacy == "public" else "private_locked"
+        # The video exists on the channel; never upload it again automatically.
+        raise UncertainError(f"YouTube: video {out['id']} upload {st.get('upload')}")
+    state = {"public": "published", "private": "private_locked"}.get(privacy, "uploaded")
     return {**out, "status": state, "privacy": privacy}
 
 

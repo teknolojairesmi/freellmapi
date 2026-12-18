@@ -156,7 +156,7 @@ def check_youtube(s: Settings) -> dict:
             return _row(name, FAIL, "bu hesapta YouTube kanalı yok")
         # Reading the channel works with a read-only token; uploading needs the
         # youtube.upload (or full youtube) scope, so check the token's scopes too.
-        info = requests.get("https://oauth2.googleapis.com/tokeninfo", params={"access_token": tok}, timeout=20)
+        info = requests.post("https://oauth2.googleapis.com/tokeninfo", data={"access_token": tok}, timeout=20)
         if not info.ok:
             return _row(name, FAIL, f"kanal: {items[0]['snippet']['title']}; yetki bilgisi okunamadı "
                                     f"(tokeninfo HTTP {info.status_code})")

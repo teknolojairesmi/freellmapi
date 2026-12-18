@@ -90,6 +90,9 @@ def main(argv: list[str]) -> int:
         from .script import render_caption
         public = cmd == "youtube-public-test"
         ids = [a for a in args if not a.startswith("-")]
+        if len(ids) > 1:
+            print("Yalnızca bir video kimliği verilebilir")
+            return 2
         if not platforms.configured(s, "youtube"):
             print("EKSİK - YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET / YOUTUBE_REFRESH_TOKEN boş; yükleme yapılmadı")
             return 3

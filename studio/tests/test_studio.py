@@ -786,5 +786,29 @@ class YouTubePrivateTestUploadTests(unittest.TestCase):
                 os.environ["STUDIO_DATA_DIR"] = old_dir
 
 
+class YouTubeReadBackTests(unittest.TestCase):
+    def _publish(self, readback):
+        from studio import platforms
+        saved = (platforms.youtube_upload, platforms.youtube_privacy)
+        platforms.youtube_upload = lambda *a, **k: {"id": "y1", "status": "uploaded", "link": "l"}
+        platforms.youtube_privacy = lambda settings, vid: readback
+        try:
+            return platforms.youtube_publish(_settings(), Path("x.mp4"), {}, "d")
+        finally:
+            platforms.youtube_upload, platforms.youtube_privacy = saved
+
+    def test_empty_read_back_is_uploaded_not_locked(self):
+        self.assertEqual(self._publish({})["status"], "uploaded")
+
+    def test_public_and_private_read_back(self):
+        self.assertEqual(self._publish({"privacy": "public", "upload": "processed"})["status"], "published")
+        self.assertEqual(self._publish({"privacy": "private", "upload": "uploaded"})["status"], "private_locked")
+
+    def test_rejected_upload_is_never_retried(self):
+        from studio import platforms
+        with self.assertRaises(platforms.UncertainError):
+            self._publish({"privacy": "public", "upload": "rejected"})
+
+
 if __name__ == "__main__":
     unittest.main()
