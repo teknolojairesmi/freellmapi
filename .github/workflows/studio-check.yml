@@ -1,0 +1,48 @@
+name: Studio connection check
+
+# Read-only: confirms each studio secret is present and the service answers.
+# It never generates media, never posts, never spends credits, and never prints
+# a secret value (GitHub also masks secrets in logs automatically).
+on:
+  push:
+    paths:
+      - "studio/**"
+      - ".github/workflows/studio-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: studio
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: pip install -q -r requirements.txt
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests
+
+      - name: Connection check (read-only)
+        env:
+          STUDIO_DATA_DIR: ${{ runner.temp }}/studio
+          # Secrets are passed only to this step, as environment variables.
+          RUNWAY_API_KEY: ${{ secrets.RUNWAY_API_KEY }}
+          GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
+          METRICOOL_USER_TOKEN: ${{ secrets.METRICOOL_USER_TOKEN }}
+          METRICOOL_USER_ID: ${{ secrets.METRICOOL_USER_ID }}
+          METRICOOL_BLOG_ID: ${{ secrets.METRICOOL_BLOG_ID }}
+          STUDIO_LLM_BASE_URL: ${{ secrets.STUDIO_LLM_BASE_URL }}
+          STUDIO_LLM_API_KEY: ${{ secrets.STUDIO_LLM_API_KEY }}
+          RUNWAY_DAILY_CREDIT_CAP: ${{ vars.RUNWAY_DAILY_CREDIT_CAP || '0' }}
+        run: python -m studio check --annotate || true

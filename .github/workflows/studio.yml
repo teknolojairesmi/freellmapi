@@ -31,21 +31,13 @@ jobs:
     env:
       STUDIO_DATA_DIR: ${{ github.workspace }}/studio/data
       STUDIO_TIMEZONE: Europe/Istanbul
-      STUDIO_LLM_BASE_URL: ${{ secrets.STUDIO_LLM_BASE_URL }}
-      STUDIO_LLM_API_KEY: ${{ secrets.STUDIO_LLM_API_KEY }}
       STUDIO_LLM_MODEL: ${{ vars.STUDIO_LLM_MODEL || 'auto' }}
       STUDIO_TTS_PROVIDER: ${{ vars.STUDIO_TTS_PROVIDER || 'google' }}
-      GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
       GOOGLE_TTS_VOICE: ${{ vars.GOOGLE_TTS_VOICE || 'tr-TR-Wavenet-E' }}
-      RUNWAY_API_KEY: ${{ secrets.RUNWAY_API_KEY }}
       RUNWAY_MODEL: ${{ vars.RUNWAY_MODEL || 'gen4_turbo' }}
       RUNWAY_CREDITS_PER_SECOND: ${{ vars.RUNWAY_CREDITS_PER_SECOND || '5' }}
       RUNWAY_DAILY_CREDIT_CAP: ${{ vars.RUNWAY_DAILY_CREDIT_CAP || '0' }}
-      METRICOOL_USER_TOKEN: ${{ secrets.METRICOOL_USER_TOKEN }}
-      METRICOOL_USER_ID: ${{ secrets.METRICOOL_USER_ID }}
-      METRICOOL_BLOG_ID: ${{ secrets.METRICOOL_BLOG_ID }}
       STUDIO_AUTO_PUBLISH: ${{ vars.STUDIO_AUTO_PUBLISH || 'false' }}
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -70,9 +62,12 @@ jobs:
 
       - name: Pick command
         id: cmd
+        env:
+          INPUT_COMMAND: ${{ github.event.inputs.command }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "args=${{ github.event.inputs.command }}" >> "$GITHUB_OUTPUT"
+            case "$INPUT_COMMAND" in *[\;\&\|\$\`]*) echo "invalid command"; exit 1;; esac
+            echo "args=$INPUT_COMMAND" >> "$GITHUB_OUTPUT"
           elif [ "${{ github.event.schedule }}" = "0 5 * * *" ]; then
             echo "args=daily" >> "$GITHUB_OUTPUT"
           else
@@ -80,10 +75,22 @@ jobs:
           fi
 
       - name: Run
+        # Secrets are given only to the steps that need them, as env variables.
+        env:
+          STUDIO_LLM_BASE_URL: ${{ secrets.STUDIO_LLM_BASE_URL }}
+          STUDIO_LLM_API_KEY: ${{ secrets.STUDIO_LLM_API_KEY }}
+          GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
+          RUNWAY_API_KEY: ${{ secrets.RUNWAY_API_KEY }}
+          METRICOOL_USER_TOKEN: ${{ secrets.METRICOOL_USER_TOKEN }}
+          METRICOOL_USER_ID: ${{ secrets.METRICOOL_USER_ID }}
+          METRICOOL_BLOG_ID: ${{ secrets.METRICOOL_BLOG_ID }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python -m studio ${{ steps.cmd.outputs.args }}
 
       - name: Archive finished videos (permanent copies)
         if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python -m studio archive || true
 
       - name: Report
@@ -92,6 +99,8 @@ jobs:
 
       - name: Save ledger
         if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           [ -f data/studio.db ] || exit 0
           tmp=$(mktemp -d)
