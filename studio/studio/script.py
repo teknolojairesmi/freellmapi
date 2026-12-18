@@ -39,6 +39,10 @@ class ScriptUnavailable(ScriptError):
     """The model service is down or busy: stop asking for more scripts today."""
 
 
+class ScriptTimeout(ScriptUnavailable):
+    """The request reached the model but no answer came in time: it may still count."""
+
+
 def slugify(text: str, max_len: int = 40) -> str:
     table = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
     text = unicodedata.normalize("NFKD", text.translate(table)).encode("ascii", "ignore").decode()
@@ -176,7 +180,7 @@ def _chat(settings: Settings, system: str, user: str) -> str:
             raise ScriptError(f"script model address is invalid ({type(exc).__name__}); not retried") from exc
         except requests.exceptions.ReadTimeout as exc:
             # The server may still be writing the answer: never send the same request twice.
-            raise ScriptUnavailable("script model did not answer within 180 s; not retried") from exc
+            raise ScriptTimeout("script model did not answer within 180 s; not retried") from exc
         except requests.RequestException as exc:  # connection never made: safe to retry
             last = type(exc).__name__
             continue
@@ -227,7 +231,11 @@ def generate(settings: Settings, engine: str, avoid_topics: list[str], trend_not
     last: list[str] = []
     for _ in range(attempts):
         _check_calls(settings, ledger)
-        answer = _chat(settings, system, user)
+        try:
+            answer = _chat(settings, system, user)
+        except ScriptTimeout:
+            _record_call(ledger)  # the model may have worked on it: count it, stay under the limit
+            raise
         _record_call(ledger)
         script = _extract_json(answer)
         script["engine"] = engine

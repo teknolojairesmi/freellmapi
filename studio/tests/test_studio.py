@@ -437,7 +437,7 @@ class EngineSeparationTests(unittest.TestCase):
             with mock.patch.object(script, "_chat", side_effect=script.ScriptUnavailable("down")):
                 with self.assertRaises(script.ScriptUnavailable):
                     script.generate(s, "tech", [], ledger=led)
-            self.assertEqual(led.day_units("llm", __import__("datetime").datetime.utcnow().strftime("%Y-%m-%d")), 0)
+            self.assertEqual(led.day_units("llm", __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%d")), 0)
 
     def test_ledger_backup(self):
         with tempfile.TemporaryDirectory() as d:
@@ -465,8 +465,6 @@ class GeminiConfigTests(unittest.TestCase):
                     os.environ[k] = v
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class FreeTierGuardTests(unittest.TestCase):
@@ -628,6 +626,18 @@ class RobustnessTests(unittest.TestCase):
                 script._chat(s, "sys", "user")
         self.assertEqual(post.call_count, 1)
 
+    def test_timed_out_call_still_counts(self):
+        from datetime import datetime, timezone
+        from unittest import mock
+        from studio import script
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(llm_base_url="https://x", llm_max_calls_per_day=5)
+            led = Ledger(Path(d) / "x.db")
+            with mock.patch.object(script, "_chat", side_effect=script.ScriptTimeout("slow")):
+                with self.assertRaises(script.ScriptTimeout):
+                    script.generate(s, "tech", [], ledger=led)
+            self.assertEqual(led.day_units("llm", datetime.now(timezone.utc).strftime("%Y-%m-%d")), 1)
+
     def test_invalid_model_address_fails_at_once(self):
         from unittest import mock
         from studio import script
@@ -672,3 +682,7 @@ class RobustnessTests(unittest.TestCase):
                 out = scheduler.run_engine(s, Ledger(s.db_path), "tech")
         self.assertEqual(len(calls), 4)          # all four slots were attempted
         self.assertEqual(len(out["skipped"]), 4)
+
+
+if __name__ == "__main__":
+    unittest.main()
