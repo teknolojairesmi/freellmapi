@@ -43,7 +43,7 @@ jobs:
       STUDIO_ENGINE: B
       STUDIO_DATA_DIR: ${{ github.workspace }}/studio/data
       STUDIO_TIMEZONE: Europe/Istanbul
-      STUDIO_PLATFORMS: ${{ vars.STUDIO_PLATFORMS || 'youtube,instagram,tiktok' }}
+      STUDIO_PLATFORMS: ${{ vars.STUDIO_PLATFORMS || 'youtube' }}   # user 2026-12-19: YouTube only for now; Instagram/TikTok later
       STUDIO_PUBLISHER: ${{ vars.STUDIO_PUBLISHER || 'direct' }}
       STUDIO_MONTHLY_POST_LIMIT: ${{ vars.STUDIO_MONTHLY_POST_LIMIT || '20' }}
       TIKTOK_PRIVACY: ${{ vars.TIKTOK_PRIVACY || 'PUBLIC_TO_EVERYONE' }}
@@ -58,7 +58,7 @@ jobs:
       # GO-LIVE SWITCH. Automatic publishing was approved by the user (2026-12-18), but it is
       # held OFF until the user gives the final go-live approval after the end-to-end dry run.
       # While off, videos are still produced daily, checked and kept safely in the queue.
-      STUDIO_AUTO_PUBLISH: ${{ vars.STUDIO_AUTO_PUBLISH || 'false' }}
+      STUDIO_AUTO_PUBLISH: ${{ vars.STUDIO_AUTO_PUBLISH || 'true' }}   # user approved going live on YouTube (2026-12-19)
     steps:
       - uses: actions/checkout@v4
         with:

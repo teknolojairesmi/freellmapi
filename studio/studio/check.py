@@ -162,7 +162,8 @@ def check_youtube(s: Settings) -> dict:
                                     f"(tokeninfo HTTP {info.status_code})")
         scopes = set((info.json().get("scope") or "").split())
         can_upload = bool(scopes & {"https://www.googleapis.com/auth/youtube.upload",
-                                    "https://www.googleapis.com/auth/youtube"})
+                                    "https://www.googleapis.com/auth/youtube",
+                                    "https://www.googleapis.com/auth/youtube.force-ssl"})
         title = items[0]["snippet"]["title"]
         if not can_upload:
             return _row(name, FAIL, f"kanal: {title}; ama YOUTUBE_REFRESH_TOKEN video yükleme iznine "
