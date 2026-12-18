@@ -74,6 +74,11 @@ jobs:
           TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
         run: python -m studio check --only tiktok --annotate || true
 
+      - name: GitHub token for renewing platform tokens (reads the public key only)
+        env:
+          STUDIO_SECRETS_TOKEN: ${{ secrets.STUDIO_SECRETS_TOKEN }}
+        run: python -m studio check --only github_secrets --annotate || true
+
       - name: Metricool connection (read-only brand list)
         env:
           METRICOOL_USER_TOKEN: ${{ secrets.METRICOOL_USER_TOKEN }}

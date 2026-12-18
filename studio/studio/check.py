@@ -208,6 +208,23 @@ def check_tiktok(s: Settings) -> dict:
         return _row(name, FAIL, type(exc).__name__)
 
 
+def check_github_secrets(s: Settings) -> dict:
+    """Reads the repository's public key (needs Secrets: read). Writes nothing."""
+    name = "GitHub anahtar yenileme"
+    if not s.secrets_token:
+        return _row(name, MISSING, "STUDIO_SECRETS_TOKEN boş")
+    try:
+        r = requests.get(f"https://api.github.com/repos/{s.github_repo}/actions/secrets/public-key", timeout=20,
+                         headers={"Authorization": f"Bearer {s.secrets_token}",
+                                  "Accept": "application/vnd.github+json"})
+        if r.status_code == 200:
+            return _row(name, OK, f"{s.github_repo} secret erişimi var (yalnızca okundu)")
+        return _row(name, FAIL, f"HTTP {r.status_code}: izinlerde 'Secrets: Read and write' ve "
+                                f"depo olarak freellmapi seçili olmalı")
+    except requests.RequestException as exc:
+        return _row(name, FAIL, type(exc).__name__)
+
+
 def check_safety(s: Settings) -> dict:
     return _row("Güvenlik", OK, f"motor={s.engine or 'ikisi'}, platformlar={','.join(s.platforms)}, "
                 f"yayın={s.publisher}, dry_run={s.dry_run}, auto_publish={s.auto_publish}, "
@@ -223,6 +240,7 @@ CHECKS = {
     "youtube": check_youtube,
     "instagram": check_instagram,
     "tiktok": check_tiktok,
+    "github_secrets": check_github_secrets,
     "safety": check_safety,
 }
 
