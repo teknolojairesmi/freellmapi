@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 20384,
+  "chars": 22099,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -73,6 +73,12 @@
     "chars": 1627,
     "source": "tech:20261218-tech-04-nvidia-cip-kiralama-modeli",
     "run": "50364034472"
+   },
+   {
+    "at": "2026-12-18T19:04:23+00:00",
+    "chars": 1715,
+    "source": "tech:20261218-tech-01-yapay-zekanin-parcalanmis-belgel",
+    "run": "50366264365"
    }
   ]
  }
