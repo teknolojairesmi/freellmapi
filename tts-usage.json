@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 32591,
+  "chars": 34399,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -115,6 +115,12 @@
     "chars": 2104,
     "source": "tech:20261219-tech-01-yapay-zeka-ile-haftada-1-gun-kaz",
     "run": "50409843752"
+   },
+   {
+    "at": "2026-12-18T23:44:40+00:00",
+    "chars": 1808,
+    "source": "tech:20261219-tech-01-ilk-gigabaytlik-sabit-disk-ibm-3",
+    "run": "50412600713"
    }
   ]
  }
