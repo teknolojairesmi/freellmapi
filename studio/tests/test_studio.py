@@ -133,7 +133,9 @@ class GoogleTTSGuardTests(unittest.TestCase):
         s = self._settings(google_tts_api_key="AIzaX")
         s.tts_provider = "google"
         s.google_tts_free_chars_month = 0  # free tier already used up
-        with tempfile.TemporaryDirectory() as d:
+        s.github_token = None  # no shared counter: this ledger alone decides (local run)
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict("os.environ", {"GITHUB_ACTIONS": ""}):
             with self.assertRaises(CostGuardError):
                 guard_google_cost(s, Ledger(Path(d) / "s.db"), EXAMPLE)
             s.google_tts_free_chars_month = 4_000_000
@@ -471,6 +473,14 @@ class FreeTierGuardTests(unittest.TestCase):
                 pipeline.guard_google_cost(s, led, EXAMPLE)  # well under the cap: allowed
             finally:
                 usage.used_this_month = orig
+
+    def test_ci_without_token_refuses(self):
+        from unittest import mock
+        from studio import pipeline
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "true"}):
+            s = _settings(data_dir=Path(d), engine="tech", github_token=None, tts_free_only=True)
+            with self.assertRaises(pipeline.CostGuardError):
+                pipeline.guard_google_cost(s, Ledger(s.db_path), EXAMPLE)
 
     def test_unreadable_counter_refuses_in_free_only_mode(self):
         from studio import pipeline, usage

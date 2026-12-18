@@ -24,7 +24,9 @@ def tts_usd(settings: Settings, ledger: Ledger, chars: int) -> float:
 def estimate(settings: Settings, ledger: Ledger, script: dict) -> dict:
     engine = script.get("engine", "tech")
     if engine == "tech":
-        chars = int(sum(len(s.get("narration", "")) for s in script["scenes"]) * 1.6)  # SSML tags overhead
+        # Google bills the SSML that is actually sent (marks included), so count exactly that.
+        from .tts import _ssml_for_chunks
+        chars = sum(len(_ssml_for_chunks(s.get("narration", ""))[0]) for s in script["scenes"])
         if settings.tts_provider != "google":
             return {"service": settings.tts_provider, "units": chars, "unit": "chars", "usd": 0.0}
         return {"service": "google_tts", "units": chars, "unit": "chars", "usd": round(tts_usd(settings, ledger, chars), 4)}
