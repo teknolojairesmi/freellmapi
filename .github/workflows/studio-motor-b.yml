@@ -55,8 +55,10 @@ jobs:
       STUDIO_TTS_ENABLED: ${{ vars.STUDIO_TTS_ENABLED || 'true' }}
       STUDIO_TTS_FREE_ONLY: "true"
       STUDIO_PAID_GENERATION: "false"
-      # Automatic publishing (user decision 2026-12-18). Set the variable to false to stop it.
-      STUDIO_AUTO_PUBLISH: ${{ vars.STUDIO_AUTO_PUBLISH || 'true' }}
+      # GO-LIVE SWITCH. Automatic publishing was approved by the user (2026-12-18), but it is
+      # held OFF until the user gives the final go-live approval after the end-to-end dry run.
+      # While off, videos are still produced daily, checked and kept safely in the queue.
+      STUDIO_AUTO_PUBLISH: ${{ vars.STUDIO_AUTO_PUBLISH || 'false' }}
     steps:
       - uses: actions/checkout@v4
         with:
