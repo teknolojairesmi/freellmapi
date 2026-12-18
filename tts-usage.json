@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 6784,
+  "chars": 8543,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -24,6 +24,12 @@
     "at": "2026-12-18T18:21:59+00:00",
     "chars": 2031,
     "source": "tech:20261218-tech-03-sifir-tiklama-zero-click-casus-y",
+    "run": "50358494215"
+   },
+   {
+    "at": "2026-12-18T18:24:51+00:00",
+    "chars": 1759,
+    "source": "tech:20261218-tech-04-akilli-saatler-sifrenizi-cozebil",
     "run": "50358494215"
    }
   ]
