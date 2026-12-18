@@ -5,8 +5,12 @@ name: Studio test render (free Google TTS)
 # - Google voice is enabled ONLY inside this job, in free-only mode: the run
 #   refuses before sending anything if the monthly free tier could be exceeded,
 #   and a single video may not exceed 3000 characters.
-# - Nothing is posted anywhere; the result is uploaded to the "studio-tests"
-#   pre-release for review.
+# - Every workflow shares one monthly character counter (branch studio-usage)
+#   and stops at 3.5 million characters, below the 4 million free tier.
+# - Nothing is posted anywhere; the video, its voice and mix audio, subtitles,
+#   delivery notes and this run's report and event log are uploaded to the
+#   "studio-tests" pre-release (an older file with the same name is kept under
+#   a dated name, never deleted).
 on:
   push:
     paths:
@@ -28,7 +32,7 @@ jobs:
         working-directory: studio
     env:
       STUDIO_DATA_DIR: /tmp/studio-test
-      STUDIO_ENGINE: B   # Motor B only; Motor A has no free renderer yet
+      STUDIO_ENGINE: B   # Motor B only (Motor A is switched off)
       STUDIO_TIMEZONE: Europe/Istanbul
       STUDIO_PAID_GENERATION: "false"
       STUDIO_AUTO_PUBLISH: "false"
@@ -36,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
@@ -55,9 +59,19 @@ jobs:
           STUDIO_TTS_ENABLED: "true"
           STUDIO_TTS_FREE_ONLY: "true"
           GOOGLE_TTS_VOICE: ${{ vars.GOOGLE_TTS_VOICE || 'tr-TR-Wavenet-E' }}
+          # Shared monthly character counter (branch studio-usage) needs the token.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          changed=$(git diff --name-only HEAD~1 HEAD -- test-requests/ | sed 's#^studio/##')
-          [ -n "$changed" ] || changed=$(ls test-requests/*.json)
+          # Only the request files added or changed in THIS push are rendered (never "all").
+          if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] \
+             && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            base="$BEFORE"
+          else
+            base="HEAD~1"
+          fi
+          changed=$(git diff --name-only --diff-filter=AM "$base" HEAD -- test-requests/ | sed 's#^studio/##')
+          if [ -z "$changed" ]; then echo "No new or changed test request in this push; nothing rendered."; exit 0; fi
           for f in $changed; do
             [ -f "$f" ] || continue
             echo "::group::$f"
@@ -72,4 +86,5 @@ jobs:
           STUDIO_MEDIA_RELEASE_TAG: studio-tests
         run: |
           python -m studio archive
+          python -m studio run-log
           python -m studio report >> "$GITHUB_STEP_SUMMARY"

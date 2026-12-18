@@ -104,6 +104,9 @@ class Settings:
     google_tts_free_chars_month: int = field(default_factory=lambda: int(_env("GOOGLE_TTS_FREE_CHARS", "4000000")))
     # Free-only mode: refuse any synthesis that would leave the monthly free tier.
     tts_free_only: bool = field(default_factory=lambda: _flag("STUDIO_TTS_FREE_ONLY", True))
+    # Shared monthly stop line for ALL workflows together (counter on branch studio-usage),
+    # kept well below the 4M free WaveNet characters.
+    tts_monthly_cap: int = field(default_factory=lambda: int(_env("STUDIO_TTS_MONTHLY_CAP", "3500000")))
     # Hard ceiling per video, a guard against a runaway script.
     tts_max_chars_per_video: int = field(default_factory=lambda: int(_env("STUDIO_TTS_MAX_CHARS_PER_VIDEO", "3000")))
 

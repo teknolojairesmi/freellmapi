@@ -25,7 +25,8 @@ jobs:
       STUDIO_DATA_DIR: /tmp/studio-check
       # Paid switches are read from repository variables and default to off.
       STUDIO_PAID_GENERATION: ${{ vars.STUDIO_PAID_GENERATION || 'false' }}
-      STUDIO_TTS_ENABLED: ${{ vars.STUDIO_TTS_ENABLED || 'false' }}
+      # Same default as the Motor B workflow (voice on, free quota only). The check never synthesises.
+      STUDIO_TTS_ENABLED: ${{ vars.STUDIO_TTS_ENABLED || 'true' }}
       RUNWAY_DAILY_CREDIT_CAP: ${{ vars.RUNWAY_DAILY_CREDIT_CAP || '0' }}
       GOOGLE_TTS_VOICE: ${{ vars.GOOGLE_TTS_VOICE || 'tr-TR-Wavenet-E' }}
     steps:

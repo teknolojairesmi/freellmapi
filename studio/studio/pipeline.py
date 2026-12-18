@@ -1,7 +1,9 @@
 """Production pipeline: script -> voice -> sound design -> render -> QC -> delivery pack."""
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import traceback
 import zlib
 from datetime import datetime
@@ -10,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
-from . import audio, costs, qc, subtitles, tts
+from . import audio, costs, qc, subtitles, tts, usage
 from .config import Settings
 from .db import Ledger
 from .render_tech import ACCENTS, Segment, TechRenderer, Timeline
@@ -71,26 +73,28 @@ def produce_tech(settings: Settings, ledger: Ledger, video_id: str) -> dict:
     all_chunks: list[tts.Chunk] = []
     billed = 0
     accents = list(ACCENTS)
-    for i, sc in enumerate(script["scenes"]):
-        sv = voice_engine.scene(sc["narration"])
-        billed += sv.characters
-        start = t
-        voice_parts.append((start, sv.audio))
-        for c in sv.chunks:
-            all_chunks.append(tts.Chunk(c.text, start + c.start, start + c.end))
-        t = start + sv.duration + SCENE_TAIL
-        accent = ACCENTS.get(sc.get("accent", ""), ACCENTS[accents[i % len(accents)]])
-        segs.append(Segment(start if i else 0.0, t, sc["onscreen"], accent,
-                            Path(out / sc["image"]) if sc.get("image") else None, i))
+    try:
+        for i, sc in enumerate(script["scenes"]):
+            sv, fresh = cached_scene_voice(settings, voice_engine, sc["narration"])
+            if fresh:
+                billed += sv.characters
+            voice_parts.append((t, sv.audio))
+            for c in sv.chunks:
+                all_chunks.append(tts.Chunk(c.text, t + c.start, t + c.end))
+            start, t = t, t + sv.duration + SCENE_TAIL
+            accent = ACCENTS.get(sc.get("accent", ""), ACCENTS[accents[i % len(accents)]])
+            segs.append(Segment(start if i else 0.0, t, sc["onscreen"], accent,
+                                Path(out / sc["image"]) if sc.get("image") else None, i))
+    finally:
+        # Record what Google actually billed even if a later scene failed.
+        if settings.tts_provider == "google" and billed:
+            record_google_chars(settings, ledger, billed, video_id)
     cta_start = t
     duration = cta_start + CTA_LEN
     if duration < 30.5:  # keep within the 30-60 s window by holding the end card longer
         duration = 30.5
     segs[-1].end = duration
 
-    if settings.tts_provider == "google":
-        usd = costs.tts_usd(settings, ledger, billed)
-        ledger.add_cost("google_tts", billed, "chars", usd, video_id=video_id)
 
     # 2) Subtitles (mandatory for tech).
     subtitles.write_srt(out / "subtitles.srt", all_chunks)
@@ -147,14 +151,63 @@ class CostGuardError(RuntimeError):
     pass
 
 
+def shared_month_chars(settings: Settings, ledger: Ledger) -> int:
+    """Characters used this month by ALL workflows (shared counter), never less than this ledger."""
+    own = int(ledger.month_units("google_tts", costs.month_prefix()))
+    if usage.available(settings):
+        try:
+            return max(usage.used_this_month(settings), own)
+        except usage.UsageError as exc:
+            if settings.tts_free_only:
+                raise CostGuardError(f"shared usage counter unreadable ({exc}); nothing sent") from exc
+            return own
+    if settings.tts_free_only and os.environ.get("GITHUB_ACTIONS") == "true":
+        raise CostGuardError("GITHUB_TOKEN missing, shared usage counter unavailable; nothing sent")
+    return own
+
+
 def guard_google_cost(settings: Settings, ledger: Ledger, script: dict) -> None:
     """Refuse before any request if the voice-over could cost money."""
     est = costs.estimate(settings, ledger, script)
     if est["units"] > settings.tts_max_chars_per_video:
         raise CostGuardError(f"voice-over estimate {est['units']} chars exceeds the per-video limit "
                              f"{settings.tts_max_chars_per_video}; nothing sent")
+    used = shared_month_chars(settings, ledger)
+    if settings.tts_free_only and used + est["units"] > settings.tts_monthly_cap:
+        ledger.log("error", f"Google TTS aylık güvenlik sınırı: {used:,} + {est['units']:,} > "
+                            f"{settings.tts_monthly_cap:,} karakter; üretim durduruldu")
+        raise CostGuardError(f"monthly cap: {used} used + {est['units']} would pass {settings.tts_monthly_cap}; "
+                             f"nothing sent (free-only mode)")
     if settings.tts_free_only and est["usd"] > 0:
         raise CostGuardError("voice-over would exceed the monthly free tier; nothing sent (free-only mode)")
+
+
+def record_google_chars(settings: Settings, ledger: Ledger, chars: int, video_id: str | None) -> None:
+    usd = costs.tts_usd(settings, ledger, chars)
+    ledger.add_cost("google_tts", chars, "chars", usd, video_id=video_id)
+    if usage.available(settings):
+        try:
+            total = usage.add(settings, chars, f"{settings.engine or '-'}:{video_id}")
+            ledger.log("info", f"Google TTS +{chars} karakter, bu ay toplam {total:,}", video_id)
+        except usage.UsageError as exc:
+            ledger.log("error", f"shared usage counter not updated: {exc}", video_id)
+
+
+def cached_scene_voice(settings: Settings, engine, narration: str):
+    """Same text + voice + speed -> reuse the audio: a retry is never billed twice."""
+    key = hashlib.sha256(json.dumps([settings.tts_provider, settings.google_tts_voice, settings.google_tts_rate,
+                                     narration], ensure_ascii=False).encode()).hexdigest()[:24]
+    path = settings.data_dir / "tts-cache" / f"{key}.npz"
+    if path.exists():
+        z = np.load(path, allow_pickle=False)
+        chunks = [tts.Chunk(str(tx), float(a), float(b)) for tx, a, b in zip(z["texts"], z["starts"], z["ends"])]
+        return tts.SceneVoice(z["audio"], chunks, int(z["chars"])), False
+    sv = engine.scene(narration)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(path, audio=sv.audio, chars=np.array(sv.characters),
+             texts=np.array([c.text for c in sv.chunks]), starts=np.array([c.start for c in sv.chunks]),
+             ends=np.array([c.end for c in sv.chunks]))
+    return sv, True
 
 
 def produce(settings: Settings, ledger: Ledger, video_id: str, retries: int = 2) -> dict:

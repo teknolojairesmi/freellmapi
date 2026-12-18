@@ -4,11 +4,9 @@ name: Studio Motor A pilot (free Blender render)
 # Blender (Cycles, CPU) on GitHub's free runners. No paid service, nothing posted.
 # Frames are split over parallel jobs; the result goes to the "studio-tests" pre-release.
 on:
-  push:
-    paths:
-      - "studio/blender/motor_a_pilot.py"
-      - "studio/blender/assemble.py"
-      - ".github/workflows/studio-motor-a-pilot.yml"
+  # Motor A is switched off by the user (2026-12-18): no automatic runs on push.
+  # Manual run only (Actions tab, once this file is on the main branch).
+  workflow_dispatch:
 
 permissions:
   contents: write

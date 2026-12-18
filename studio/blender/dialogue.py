@@ -105,6 +105,14 @@ def main() -> int:
         total_chars = sum(len(ssml_for(l)[0]) for l in scene["dialogue"])
         if s.tts_free_only and total_chars > s.tts_max_chars_per_video:
             raise SystemExit(f"{total_chars} chars exceeds the per-video limit; refused (free-only)")
+        # Shared monthly counter used by every workflow (see studio/usage.py).
+        from studio import usage
+        if s.tts_free_only:
+            if not usage.available(s):
+                raise SystemExit("GITHUB_TOKEN missing: shared usage counter unavailable; refused (free-only)")
+            used = usage.used_this_month(s)
+            if used + total_chars > s.tts_monthly_cap:
+                raise SystemExit(f"monthly cap: {used} + {total_chars} > {s.tts_monthly_cap}; refused (free-only)")
         auth = google_auth.resolve(s)
     duration = scene["seconds"]
     track = np.zeros(int(duration * SR) + SR, np.float32)
@@ -125,6 +133,10 @@ def main() -> int:
         track[i0:i0 + len(seg)] += seg[: len(track) - i0]
         lip.append({"who": line["who"], "words": [{"word": t["word"], "start": start + t["start"] - lead,
                                                   "end": start + t["end"] - lead} for t in timing]})
+    if provider == "google" and billed:
+        from studio import usage
+        if usage.available(s):
+            usage.add(s, billed, "motor-a-dialogue")
     track = track[: int(duration * SR)]
     pcm = (np.clip(track, -1, 1) * 32767).astype(np.int16)
     with wave.open(str(out / "dialogue.wav"), "wb") as wf:

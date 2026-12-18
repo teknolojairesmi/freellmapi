@@ -9,7 +9,8 @@
   daily                    produce today's quota: 2 tech videos (Motor B) for 20:00 and 21:00;
                            Motor A (3D comedy) is switched off
   backup                   copy this engine's ledger to data/backups/ (dated, kept)
-  archive                  upload finished videos to the permanent media release
+  archive                  upload finished videos (+ voice/mix audio) to the permanent media release
+  run-log                  upload this run's report, event log and cost records to the release
   approve <video_id>       mark a QC-passed video as approved by the user
   publish [video_id]       upload + schedule approved videos (all QC-passed ones in auto mode)
   sync                     refresh publish status/links, renew tokens, retry failed posts
@@ -89,6 +90,9 @@ def main(argv: list[str]) -> int:
     elif cmd == "archive":
         from .storage import archive_all
         print(json.dumps(archive_all(s, ledger), ensure_ascii=False, indent=2))
+    elif cmd == "run-log":
+        from .storage import store_run_log
+        print(json.dumps(store_run_log(s, ledger), ensure_ascii=False, indent=2))
     elif cmd == "approve":
         from .publisher import approve
         approve(ledger, args[0], args[1] if len(args) > 1 else "user")

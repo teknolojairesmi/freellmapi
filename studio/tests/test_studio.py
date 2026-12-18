@@ -453,3 +453,114 @@ class GeminiConfigTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FreeTierGuardTests(unittest.TestCase):
+    def test_shared_counter_blocks_over_monthly_cap(self):
+        from studio import pipeline, usage
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", github_token="t", tts_free_only=True,
+                          tts_monthly_cap=3_500_000)
+            led = Ledger(s.db_path)
+            orig = usage.used_this_month
+            usage.used_this_month = lambda st: 3_499_900
+            try:
+                with self.assertRaises(pipeline.CostGuardError):
+                    pipeline.guard_google_cost(s, led, EXAMPLE)
+                usage.used_this_month = lambda st: 10_000
+                pipeline.guard_google_cost(s, led, EXAMPLE)  # well under the cap: allowed
+            finally:
+                usage.used_this_month = orig
+
+    def test_unreadable_counter_refuses_in_free_only_mode(self):
+        from studio import pipeline, usage
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", github_token="t", tts_free_only=True)
+
+            def boom(st):
+                raise usage.UsageError("HTTP 500")
+            orig = usage.used_this_month
+            usage.used_this_month = boom
+            try:
+                with self.assertRaises(pipeline.CostGuardError):
+                    pipeline.guard_google_cost(s, Ledger(s.db_path), EXAMPLE)
+            finally:
+                usage.used_this_month = orig
+
+    def test_voice_cache_bills_only_once(self):
+        import numpy as np
+        from studio import pipeline, tts
+        calls = []
+
+        class Fake:
+            def scene(self, text):
+                calls.append(text)
+                return tts.SceneVoice(np.zeros(2400, np.float32), [tts.Chunk("merhaba", 0.0, 0.1)], 123)
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d))
+            a, fresh1 = pipeline.cached_scene_voice(s, Fake(), "Merhaba dünya")
+            b, fresh2 = pipeline.cached_scene_voice(s, Fake(), "Merhaba dünya")
+            self.assertEqual((fresh1, fresh2), (True, False))
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(b.chunks[0].text, "merhaba")
+            self.assertEqual(b.characters, 123)
+
+    def test_usage_add_retries_on_conflict(self):
+        import base64
+        import json as _json
+        from unittest import mock
+        from studio import usage
+        s = _settings(github_token="t", github_repo="o/r")
+        state = {"data": {}, "sha": "a", "puts": 0}
+
+        class R:
+            def __init__(self, code, body=None):
+                self.status_code, self._b = code, body or {}
+
+            def json(self):
+                return self._b
+
+        def get(url, **kw):
+            if "/git/ref/" in url:
+                return R(200)
+            return R(200, {"content": base64.b64encode(_json.dumps(state["data"]).encode()).decode(),
+                           "sha": state["sha"]})
+
+        def put(url, **kw):
+            state["puts"] += 1
+            if state["puts"] == 1:
+                return R(409)
+            state["data"] = _json.loads(base64.b64decode(kw["json"]["content"]))
+            return R(200)
+        with mock.patch("requests.get", side_effect=get), mock.patch("requests.put", side_effect=put), \
+                mock.patch("time.sleep"):
+            total = usage.add(s, 857, "test")
+        self.assertEqual(total, 857)
+        self.assertEqual(state["puts"], 2)
+
+    def test_same_name_asset_keeps_old_copy(self):
+        from unittest import mock
+        from studio import storage
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "v.mp4"
+            f.write_bytes(b"new render")
+            s = _settings(github_token="t", github_repo="o/r")
+            rel = {"upload_url": "https://uploads/x{?name}", "assets": [
+                {"id": 7, "name": "v.mp4", "size": 3, "created_at": "2026-12-18T13:39:52Z",
+                 "browser_download_url": "https://old"}]}
+            patched = {}
+
+            class R:
+                status_code = 201
+
+                def json(self):
+                    return {"browser_download_url": "https://new"}
+
+            def patch(url, **kw):
+                patched["name"] = kw["json"]["name"]
+                return R()
+            with mock.patch.object(storage, "_release", return_value=rel), \
+                    mock.patch("requests.patch", side_effect=patch), mock.patch("requests.post", return_value=R()):
+                url = storage.publish_file(s, f, "v.mp4")
+            self.assertEqual(url, "https://new")
+            self.assertEqual(patched["name"], "v-eski-20261218T133952.mp4")

@@ -6,14 +6,9 @@ name: Studio Motor A demo (realistic people, Turkish dialogue)
 # - Render: Cycles on CPU, frames split over 16 parallel free runners.
 # Nothing is posted; the result goes to the "studio-tests" pre-release.
 on:
-  push:
-    paths:
-      - "studio/blender/motor_a_scene.py"
-      - "studio/blender/human.py"
-      - "studio/blender/dialogue.py"
-      - "studio/blender/assemble_scene.py"
-      - "studio/blender/scenes/*.json"
-      - ".github/workflows/studio-motor-a-demo.yml"
+  # Motor A is switched off by the user (2026-12-18): no automatic runs on push.
+  # Manual run only (Actions tab, once this file is on the main branch).
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -46,6 +41,7 @@ jobs:
           STUDIO_TTS_ENABLED: "true"
           STUDIO_TTS_FREE_ONLY: "true"
           STUDIO_DATA_DIR: /tmp/voice-data
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python studio/blender/dialogue.py "$SCENE" voice --provider google | tee voice.json
           echo "::notice title=voice::$(cat voice.json)"
