@@ -80,28 +80,39 @@ def main(argv: list[str]) -> int:
         print(vid)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0 if res.get("ok") else 1
-    elif cmd == "youtube-private-test":
-        # Uploads the newest finished test video to YouTube as PRIVATE, with no
-        # publish time, and reads the privacy back. Never makes anything public.
+    elif cmd in ("youtube-private-test", "youtube-public-test"):
+        # One real YouTube test upload of a QC-passed tech video, then the
+        # privacy is read back from YouTube.
+        # - youtube-private-test: private, no publish time; never becomes public.
+        # - youtube-public-test: PUBLIC (only on the user's explicit request);
+        #   succeeds only if YouTube itself reports the video as public.
         from . import platforms
         from .script import render_caption
+        public = cmd == "youtube-public-test"
+        ids = [a for a in args if not a.startswith("-")]
         if not platforms.configured(s, "youtube"):
             print("EKSİK - YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET / YOUTUBE_REFRESH_TOKEN boş; yükleme yapılmadı")
             return 3
         done = [v for v in ledger.videos() if v["video_path"] and Path(v["video_path"]).exists()
-                and v["status"] == "qc_passed" and v["engine"] == "tech" and (not args or v["id"] == args[0])]
+                and v["status"] == "qc_passed" and v["engine"] == "tech" and (not ids or v["id"] == ids[0])]
         if not done:
             print("Kalite kontrolünden geçmiş test videosu yok; yükleme yapılmadı")
             return 1
         v = done[-1]
         cap = json.loads(v["script_json"])["captions"]["youtube"]
-        cap = {**cap, "title": f"[TEST] {cap.get('title', '')}"[:100]}
-        out = platforms.youtube_upload(s, Path(v["video_path"]), cap, render_caption("youtube", cap), None)
+        if public:
+            out = platforms.youtube_publish(s, Path(v["video_path"]), cap, render_caption("youtube", cap))
+        else:
+            cap = {**cap, "title": f"[TEST] {cap.get('title', '')}"[:100]}
+            out = platforms.youtube_upload(s, Path(v["video_path"]), cap, render_caption("youtube", cap), None)
         st = platforms.youtube_privacy(s, out["id"])
-        ledger.log("info", f"YouTube gizli test yüklemesi: {out['id']} durum={st}", v["id"])
+        ledger.log("info", f"YouTube test yüklemesi ({'public' if public else 'private'}): {out['id']} durum={st}", v["id"])
         print(json.dumps({"video": v["id"], "youtube_id": out["id"], "link": out["link"], **st},
                          ensure_ascii=False, indent=2))
-        if st.get("privacy") != "private" or st.get("publish_at"):
+        if public and st.get("privacy") != "public":
+            print(f"UYARI - video yüklendi ama YouTube herkese açık göstermiyor (durum: {st.get('privacy')})")
+            return 4
+        if not public and (st.get("privacy") != "private" or st.get("publish_at")):
             print("UYARI - video gizli değil veya yayın zamanı var; hemen kontrol edin")
             return 4
         return 0

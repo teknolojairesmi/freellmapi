@@ -314,15 +314,15 @@ class EngineSeparationTests(unittest.TestCase):
             self.assertEqual(led.get_video("v1")["status"], "approved")
 
     def test_direct_publishing_flow(self):
-        """YouTube is uploaded at once with publishAt; Instagram/TikTok wait for their slot."""
+        """Every platform waits for its slot; YouTube is uploaded PUBLIC at the slot."""
         from datetime import datetime, timedelta
         from zoneinfo import ZoneInfo
         from studio import platforms, publisher
         calls = []
 
-        def fake_yt(settings, path, cap, desc, when):
-            calls.append(("youtube", when))
-            return {"id": "yt1", "status": "scheduled", "link": "https://youtube.com/shorts/yt1"}
+        def fake_yt(settings, path, cap, desc):
+            calls.append(("youtube", path))
+            return {"id": "yt1", "status": "published", "link": "https://youtube.com/shorts/yt1", "privacy": "public"}
 
         def fake_ig(settings, url, caption):
             calls.append(("instagram", url))
@@ -331,8 +331,8 @@ class EngineSeparationTests(unittest.TestCase):
         def fake_tt(settings, path, caption, dur):
             calls.append(("tiktok", dur))
             raise platforms.UncertainError("connection reset during upload")
-        saved = (platforms.youtube_upload, platforms.instagram_publish, platforms.tiktok_publish)
-        platforms.youtube_upload, platforms.instagram_publish, platforms.tiktok_publish = fake_yt, fake_ig, fake_tt
+        saved = (platforms.youtube_publish, platforms.instagram_publish, platforms.tiktok_publish)
+        platforms.youtube_publish, platforms.instagram_publish, platforms.tiktok_publish = fake_yt, fake_ig, fake_tt
         try:
             with tempfile.TemporaryDirectory() as d:
                 s = _settings(data_dir=Path(d), engine="tech", dry_run=False, publisher="direct",
@@ -346,24 +346,59 @@ class EngineSeparationTests(unittest.TestCase):
                 video.write_bytes(b"0")
                 led.update_video("v1", status="approved", video_path=str(video), public_url="https://x/v.mp4")
                 out = publisher.publish_ready(s, led)
-                self.assertEqual(calls[0][0], "youtube")
-                self.assertEqual(len(calls), 1)                       # IG/TikTok wait for the slot
-                self.assertIn("queued", out[0]["platforms"]["instagram"])
+                self.assertEqual(calls, [])                           # nothing is sent before the slot
+                self.assertIn("queued", out[0]["platforms"]["youtube"])
                 slot = led.get_post("v1", "youtube")["scheduled_for"]
                 self.assertTrue(slot.endswith(("T12:00:00", "T16:00:00", "T20:00:00", "T21:00:00")))
                 self.assertEqual(publisher.run_due(s, led), [])       # slot not reached yet
                 past = (datetime.now(ZoneInfo(s.timezone)) - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%S")
-                for pl in ("instagram", "tiktok"):
+                for pl in ("youtube", "instagram", "tiktok"):
                     led.update_post("v1", pl, scheduled_for=past)
                 done = {r["platform"]: r["status"] for r in publisher.run_due(s, led)}
-                self.assertEqual(done, {"instagram": "published", "tiktok": "uncertain"})
+                self.assertEqual(done, {"youtube": "published", "instagram": "published", "tiktok": "uncertain"})
                 # Nothing is sent twice: a second run does nothing at all.
                 self.assertEqual(publisher.run_due(s, led), [])
                 publisher.publish_ready(s, led)
                 self.assertEqual([c[0] for c in calls], ["youtube", "instagram", "tiktok"])
                 self.assertEqual(led.get_video("v1")["status"], "scheduled")
         finally:
-            platforms.youtube_upload, platforms.instagram_publish, platforms.tiktok_publish = saved
+            platforms.youtube_publish, platforms.instagram_publish, platforms.tiktok_publish = saved
+
+    def test_youtube_kept_private_is_not_published_or_resent(self):
+        from datetime import datetime, timedelta
+        from zoneinfo import ZoneInfo
+        from studio import platforms, publisher
+        calls = []
+
+        def fake_upload(settings, path, cap, desc, when, privacy="private"):
+            calls.append(privacy)
+            return {"id": "yt9", "status": "uploaded", "link": "https://youtube.com/shorts/yt9"}
+
+        saved = (platforms.youtube_upload, platforms.youtube_privacy)
+        platforms.youtube_upload = fake_upload
+        platforms.youtube_privacy = lambda settings, vid: {"privacy": "private", "upload": "uploaded",
+                                                           "publish_at": None}
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                s = _settings(data_dir=Path(d), engine="tech", dry_run=False, publisher="direct",
+                              platforms=["youtube"], youtube_client_id="i", youtube_client_secret="s",
+                              youtube_refresh_token="r")
+                led = Ledger(s.db_path)
+                led.add_video("v1", "tech", "t", "t", EXAMPLE)
+                video = Path(d) / "v.mp4"
+                video.write_bytes(b"0")
+                led.update_video("v1", status="approved", video_path=str(video))
+                publisher.publish_ready(s, led)
+                past = (datetime.now(ZoneInfo(s.timezone)) - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%S")
+                led.update_post("v1", "youtube", scheduled_for=past)
+                done = publisher.run_due(s, led)
+                self.assertEqual(calls, ["public"])                   # requested as PUBLIC
+                self.assertEqual(done[0]["status"], "private_locked")  # but not reported as published
+                self.assertNotEqual(led.get_video("v1")["status"], "published")
+                self.assertEqual(publisher.run_due(s, led), [])       # never uploaded twice
+                self.assertEqual(calls, ["public"])
+        finally:
+            platforms.youtube_upload, platforms.youtube_privacy = saved
 
     def test_direct_error_is_retried_three_times(self):
         from datetime import datetime, timedelta

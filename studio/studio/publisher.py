@@ -107,7 +107,9 @@ def publish_video(settings: Settings, ledger: Ledger, video_id: str, private_tes
 # anything went out, retried up to MAX_ATTEMPTS) -> gave_up; uncertain (the
 # publish call may have gone through: never retried automatically, the report
 # asks the user to look, so a video can never be posted twice).
-SCHEDULED_AT_UPLOAD = {"youtube"}       # the platform itself publishes at the slot time
+# Every platform is sent at its slot by run_due. YouTube is uploaded as PUBLIC
+# at the slot and its privacy is read back (user decision 2026-12-19).
+SCHEDULED_AT_UPLOAD: set[str] = set()
 DONE_STATES = ("scheduled", "published", "uncertain", "gave_up")
 
 
@@ -147,8 +149,7 @@ def _send(settings: Settings, ledger: Ledger, video_id: str, platform: str) -> s
     ledger.update_post(video_id, platform, status="pending", attempts=attempts)
     try:
         if platform == "youtube":
-            out = platforms.youtube_upload(settings, _local_file(settings, v), cap, row["caption"],
-                                           row["scheduled_for"])
+            out = platforms.youtube_publish(settings, _local_file(settings, v), cap, row["caption"])
         elif platform == "instagram":
             out = platforms.instagram_publish(settings, _public_url(settings, ledger, v), row["caption"])
         elif platform == "tiktok":
@@ -414,12 +415,15 @@ def sync_status(settings: Settings, ledger: Ledger) -> list[dict]:
 
 def _sync_direct(settings: Settings, ledger: Ledger) -> list[dict]:
     out = []
-    for p in ledger.posts("scheduled"):
+    rows = list(ledger.posts("scheduled")) + list(ledger.posts("uploaded")) + list(ledger.posts("private_locked"))
+    for p in rows:
         if not p["metricool_post_id"] or not platforms.configured(settings, p["platform"]):
             continue
         try:
             if p["platform"] == "youtube":
                 status = platforms.youtube_status(settings, p["metricool_post_id"])
+                if status == "scheduled" and p["status"] in ("uploaded", "private_locked"):
+                    status = "private_locked"   # uploaded but YouTube keeps it private
             elif p["platform"] == "tiktok":
                 status = platforms.tiktok_status(settings, p["metricool_post_id"])
             else:

@@ -1,10 +1,11 @@
-name: Studio YouTube private test upload
+name: Studio YouTube test upload
 
-# Renders one Motor B test video (free Google TTS) and uploads it to YouTube
-# as PRIVATE with no publish time, then reads its privacy back.
+# Renders one Motor B test video (free Google TTS) and uploads it to YouTube,
+# then reads its privacy back from YouTube.
+# - Default: PRIVATE with no publish time.
+# - A script named *-public.json is uploaded PUBLIC (explicit user request);
+#   the run passes only if YouTube itself reports the video as public.
 # - Triggered only by adding/changing a script under studio/youtube-tests/.
-# - Nothing is ever made public: the upload has privacyStatus=private and no
-#   publishAt, and the run fails loudly if YouTube reports anything else.
 # - Instagram and TikTok are not touched. Auto-publish stays off.
 # - If the YouTube secrets are missing, the video is still rendered and
 #   archived for review, and the upload step is skipped with a clear notice.
@@ -70,6 +71,9 @@ jobs:
             echo "::warning title=Test script::Several scripts changed; only $(echo "$files" | tail -1) is rendered"
           fi
           f=$(echo "$files" | tail -1)
+          # A script whose name ends in -public.json is uploaded PUBLIC (user request);
+          # every other script is uploaded private.
+          case "$f" in *-public.json) echo public > /tmp/privacy;; *) echo private > /tmp/privacy;; esac
           python -m studio test-render "$f" | tee /tmp/render.log
           # test-render prints the video id on its own line; upload exactly that one.
           grep -E '^[0-9]{8}-tech-' /tmp/render.log | tail -1 > /tmp/video_id
@@ -89,7 +93,7 @@ jobs:
             echo "::error title=Format::${w}x${h} is not 1080x1920"; exit 1
           fi
 
-      - name: Upload to YouTube as PRIVATE (never public)
+      - name: Upload to YouTube (private, or public for *-public.json)
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
@@ -97,7 +101,7 @@ jobs:
         run: |
           set +e
           [ -s /tmp/video_id ] || { echo "No video rendered in this run"; exit 0; }
-          out=$(python -m studio youtube-private-test "$(cat /tmp/video_id)" 2>&1); code=$?
+          out=$(python -m studio "youtube-$(cat /tmp/privacy)-test" "$(cat /tmp/video_id)" 2>&1); code=$?
           echo "$out"
           one=$(echo "$out" | tr '\n' ' ' | cut -c1-900)
           if [ $code -eq 3 ]; then echo "::warning title=YouTube::$one"; exit 0; fi

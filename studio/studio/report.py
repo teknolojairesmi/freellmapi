@@ -16,7 +16,9 @@ STATUS_TR = {
 }
 POST_TR = {"pending": "gönderiliyor", "scheduled": "planlandı", "published": "yayınlandı", "error": "HATA",
            "dry_run": "deneme (gönderilmedi)", "gave_up": "HATA, 3 denemede yayınlanamadı",
-           "queued": "yayın saatini bekliyor", "uncertain": "BELİRSİZ, platformda kontrol et (otomatik tekrar yok)"}
+           "queued": "yayın saatini bekliyor", "uncertain": "BELİRSİZ, platformda kontrol et (otomatik tekrar yok)",
+           "private_locked": "YÜKLENDİ ama YouTube gizli tutuyor (yayınlanmadı)",
+           "uploaded": "yüklendi, herkese açık olduğu henüz doğrulanmadı"}
 
 
 def daily(settings: Settings, ledger: Ledger, day: str | None = None) -> str:

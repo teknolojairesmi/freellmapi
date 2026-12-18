@@ -83,16 +83,19 @@ def youtube_token(settings: Settings) -> str:
 
 
 def youtube_upload(settings: Settings, path: Path, cap: dict[str, Any], description: str,
-                   when: str | None) -> dict:
-    """Upload as private and let YouTube publish it at `when` (publishAt).
+                   when: str | None, privacy: str = "private") -> dict:
+    """Upload one video.
 
-    With `when=None` the video stays private for good (test uploads): no
-    publishAt is sent, so YouTube never makes it public on its own.
+    - privacy="public": published at once (the daily run calls this at the slot).
+    - privacy="private" with `when`: private, YouTube publishes it at `when`.
+    - privacy="private" without `when`: stays private for good (test uploads).
     """
+    if privacy not in ("public", "private"):
+        raise PlatformError(f"YouTube: unsupported privacy {privacy!r}")
     token = youtube_token(settings)
     title = (cap.get("title") or "").strip()[:100] or "Teknoloji"
-    status = {"privacyStatus": "private", "selfDeclaredMadeForKids": False, "containsSyntheticMedia": True}
-    if when:
+    status = {"privacyStatus": privacy, "selfDeclaredMadeForKids": False, "containsSyntheticMedia": True}
+    if when and privacy == "private":
         status["publishAt"] = _utc(settings, when)
     meta = {
         "snippet": {"title": title, "description": description[:4900], "tags": cap.get("tags", [])[:15],
@@ -116,7 +119,30 @@ def youtube_upload(settings: Settings, path: Path, cap: dict[str, Any], descript
     if up.status_code >= 300:
         raise UncertainError(_scrub(settings, f"YouTube upload: HTTP {up.status_code} {up.text}"))
     vid = up.json()["id"]
-    return {"id": vid, "status": "scheduled" if when else "private", "link": f"https://youtube.com/shorts/{vid}"}
+    state = "uploaded" if privacy == "public" else ("scheduled" if when else "private")
+    return {"id": vid, "status": state, "link": f"https://youtube.com/shorts/{vid}"}
+
+
+def youtube_publish(settings: Settings, path: Path, cap: dict[str, Any], description: str) -> dict:
+    """Upload as PUBLIC, then read the privacy back from YouTube.
+
+    Only a video that YouTube itself reports as public counts as published.
+    If YouTube keeps it private (for example an API project it has locked to
+    private), the result is "private_locked": uploaded, not published, and
+    never uploaded again automatically (that would make a duplicate).
+    """
+    out = youtube_upload(settings, path, cap, description, None, privacy="public")
+    try:
+        st = youtube_privacy(settings, out["id"])
+    except (PlatformError, requests.RequestException) as exc:
+        # The upload went through; only the read-back failed. Status sync
+        # checks it again later, so this is "uploaded", not an error to retry.
+        return {**out, "status": "uploaded", "privacy": f"okunamadı: {type(exc).__name__}"}
+    privacy = st.get("privacy")
+    if st.get("upload") in ("failed", "rejected"):
+        raise PlatformError(f"YouTube: upload {st.get('upload')}")
+    state = "published" if privacy == "public" else "private_locked"
+    return {**out, "status": state, "privacy": privacy}
 
 
 def youtube_privacy(settings: Settings, video_id: str) -> dict:
