@@ -4,6 +4,7 @@
                            names: ffmpeg, llm, google_tts, runway, metricool, safety
   add <script.json>        register a hand-written script (dedupe + cost estimate)
   generate <tech|comedy>   write a new script with the LLM and register it
+  test-render <script.json> register (or reuse) a tech script, produce it once, print QC
   produce <video_id>       voice, sound, render and QC one video
   daily                    plan + produce today's quota (2 tech, 2 comedy)
   archive                  upload finished videos to the permanent media release
@@ -60,6 +61,19 @@ def main(argv: list[str]) -> int:
         from .trends import notes
         script = generate(s, engine, ledger.recent_topics(engine), notes(s, ledger, engine))
         print(pipeline.register(s, ledger, script))
+    elif cmd == "test-render":
+        from .script import topic_key
+        script = load_script(Path(args[0]))
+        if script.get("engine") != "tech":
+            print("test-render only supports the tech engine (no paid generation)")
+            return 2
+        existing = [v for v in ledger.videos() if v["topic_key"] == topic_key(script["topic"])]
+        vid = existing[0]["id"] if existing else pipeline.register(s, ledger, script)
+        print(json.dumps(costs.estimate(s, ledger, script), ensure_ascii=False))
+        res = pipeline.produce(s, ledger, vid, retries=0)
+        print(vid)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok") else 1
     elif cmd == "produce":
         print(json.dumps(pipeline.produce(s, ledger, args[0]), ensure_ascii=False, indent=2))
     elif cmd == "daily":

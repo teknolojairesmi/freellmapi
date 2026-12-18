@@ -128,6 +128,17 @@ class GoogleTTSGuardTests(unittest.TestCase):
         self.assertIn("kısıtlanmamış", out)
         self.assertIn("API_KEY_SERVICE_BLOCKED", out)
 
+    def test_free_only_guard_blocks_paid_usage(self):
+        from studio.pipeline import CostGuardError, guard_google_cost
+        s = self._settings(google_tts_api_key="AIzaX")
+        s.tts_provider = "google"
+        s.google_tts_free_chars_month = 0  # free tier already used up
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(CostGuardError):
+                guard_google_cost(s, Ledger(Path(d) / "s.db"), EXAMPLE)
+            s.google_tts_free_chars_month = 4_000_000
+            guard_google_cost(s, Ledger(Path(d) / "s.db"), EXAMPLE)  # within free tier: allowed
+
     def test_mask_removes_secret(self):
         from studio.google_auth import mask
         s = self._settings(google_tts_api_key="AIzaSECRET")

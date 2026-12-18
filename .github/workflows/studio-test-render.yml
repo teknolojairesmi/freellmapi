@@ -1,0 +1,74 @@
+name: Studio test render (free Google TTS)
+
+# One-off test renders requested by adding a script under studio/test-requests/.
+# - Tech engine only: Runway / paid generation stays disabled.
+# - Google voice is enabled ONLY inside this job, in free-only mode: the run
+#   refuses before sending anything if the monthly free tier could be exceeded,
+#   and a single video may not exceed 3000 characters.
+# - Nothing is posted anywhere; the result is uploaded to the "studio-tests"
+#   pre-release for review.
+on:
+  push:
+    paths:
+      - "studio/test-requests/*.json"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: studio-test-render
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: studio
+    env:
+      STUDIO_DATA_DIR: /tmp/studio-test
+      STUDIO_TIMEZONE: Europe/Istanbul
+      STUDIO_PAID_GENERATION: "false"
+      STUDIO_AUTO_PUBLISH: "false"
+      STUDIO_DRY_RUN: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ffmpeg and fonts
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg fonts-inter fonts-dejavu-core
+
+      - name: Install studio
+        run: pip install -q -r requirements.txt
+
+      - name: Render changed test requests (Google TTS, free tier only)
+        env:
+          GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
+          STUDIO_TTS_PROVIDER: google
+          STUDIO_TTS_ENABLED: "true"
+          STUDIO_TTS_FREE_ONLY: "true"
+          GOOGLE_TTS_VOICE: ${{ vars.GOOGLE_TTS_VOICE || 'tr-TR-Wavenet-E' }}
+        run: |
+          changed=$(git diff --name-only HEAD~1 HEAD -- test-requests/ | sed 's#^studio/##')
+          [ -n "$changed" ] || changed=$(ls test-requests/*.json)
+          for f in $changed; do
+            [ -f "$f" ] || continue
+            echo "::group::$f"
+            python -m studio test-render "$f"
+            echo "::endgroup::"
+          done
+
+      - name: Upload result for review (not published anywhere)
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STUDIO_MEDIA_RELEASE_TAG: studio-tests
+        run: |
+          python -m studio archive
+          python -m studio report >> "$GITHUB_STEP_SUMMARY"

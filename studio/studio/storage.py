@@ -31,8 +31,8 @@ def _release(s: Settings) -> dict:
     if r.status_code == 200:
         return r.json()
     r = requests.post(f"{API}/repos/{s.github_repo}/releases", headers=h, timeout=30, json={
-        "tag_name": s.media_release_tag, "name": "Studio media (published videos)",
-        "body": "Final videos hosted for Metricool. Do not delete.", "prerelease": True,
+        "tag_name": s.media_release_tag, "name": f"Studio media ({s.media_release_tag})",
+        "body": "Studio video files (tests and finals). Do not delete.", "prerelease": True,
     })
     if r.status_code >= 300:
         raise StorageError(f"cannot create release: {r.status_code} {r.text[:300]}")

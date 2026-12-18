@@ -66,6 +66,10 @@ class Settings:
     # USD per character after the free tier (WaveNet: 4M free chars/month, then $4 / 1M).
     google_tts_usd_per_char: float = field(default_factory=lambda: float(_env("GOOGLE_TTS_USD_PER_CHAR", "0.000004")))
     google_tts_free_chars_month: int = field(default_factory=lambda: int(_env("GOOGLE_TTS_FREE_CHARS", "4000000")))
+    # Free-only mode: refuse any synthesis that would leave the monthly free tier.
+    tts_free_only: bool = field(default_factory=lambda: _flag("STUDIO_TTS_FREE_ONLY", True))
+    # Hard ceiling per video, a guard against a runaway script.
+    tts_max_chars_per_video: int = field(default_factory=lambda: int(_env("STUDIO_TTS_MAX_CHARS_PER_VIDEO", "3000")))
 
     # Runway (3D comedy engine).
     # RUNWAY_API_KEY is the name used in .env and GitHub secrets; RUNWAYML_API_SECRET

@@ -56,6 +56,8 @@ def produce_tech(settings: Settings, ledger: Ledger, video_id: str) -> dict:
     out = video_dir(settings, video_id)
     (out / "script.json").write_text(json.dumps(script, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    if settings.tts_provider == "google":
+        guard_google_cost(settings, ledger, script)
     voice_engine = tts.provider(settings)
     seed = zlib.crc32(video_id.encode())
     rng = np.random.default_rng(seed)
@@ -135,6 +137,20 @@ def produce_tech(settings: Settings, ledger: Ledger, video_id: str) -> dict:
     return report
 
 
+class CostGuardError(RuntimeError):
+    pass
+
+
+def guard_google_cost(settings: Settings, ledger: Ledger, script: dict) -> None:
+    """Refuse before any request if the voice-over could cost money."""
+    est = costs.estimate(settings, ledger, script)
+    if est["units"] > settings.tts_max_chars_per_video:
+        raise CostGuardError(f"voice-over estimate {est['units']} chars exceeds the per-video limit "
+                             f"{settings.tts_max_chars_per_video}; nothing sent")
+    if settings.tts_free_only and est["usd"] > 0:
+        raise CostGuardError("voice-over would exceed the monthly free tier; nothing sent (free-only mode)")
+
+
 def produce(settings: Settings, ledger: Ledger, video_id: str, retries: int = 2) -> dict:
     row = ledger.get_video(video_id)
     engine = row["engine"]
@@ -145,6 +161,10 @@ def produce(settings: Settings, ledger: Ledger, video_id: str, retries: int = 2)
                 return produce_tech(settings, ledger, video_id)
             from .comedy import produce_comedy
             return produce_comedy(settings, ledger, video_id)
+        except CostGuardError as exc:
+            ledger.log("error", f"cost guard: {exc}", video_id)
+            ledger.update_video(video_id, status="failed")
+            return {"ok": False, "problems": [str(exc)]}
         except Exception as exc:  # noqa: BLE001 - we log and retry everything
             last_err = f"{type(exc).__name__}: {exc}"
             ledger.log("error", f"production attempt {attempt} failed: {last_err}", video_id,
