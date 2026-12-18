@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 22099,
+  "chars": 23813,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -78,6 +78,12 @@
     "at": "2026-12-18T19:04:23+00:00",
     "chars": 1715,
     "source": "tech:20261218-tech-01-yapay-zekanin-parcalanmis-belgel",
+    "run": "50366264365"
+   },
+   {
+    "at": "2026-12-18T19:12:05+00:00",
+    "chars": 1714,
+    "source": "tech:20261218-tech-02-yapay-zekanin-yuzlerce-biyolojik",
     "run": "50366264365"
    }
   ]
