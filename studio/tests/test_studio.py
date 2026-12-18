@@ -847,5 +847,34 @@ class PackagingRulesTests(unittest.TestCase):
         self.assertNotEqual(angle_for("20261219", 0), angle_for("20261220", 0))
 
 
+class ScriptFallbackModelTests(unittest.TestCase):
+    def test_daily_quota_switches_to_fallback_without_waiting(self):
+        from unittest import mock
+        from studio import script
+        seen = []
+
+        class R:
+            def __init__(self, code, body):
+                self.status_code, self._b = code, body
+
+            def json(self):
+                return self._b
+
+            def raise_for_status(self):
+                pass
+
+        def post(url, json=None, headers=None, timeout=None):
+            seen.append(json["model"])
+            if json["model"] == "main":
+                return R(429, {"error": {"message": "Quota exceeded: GenerateRequestsPerDayPerProjectPerModel"}})
+            return R(200, {"choices": [{"message": {"content": "{}"}}]})
+
+        s = _settings(llm_base_url="https://x/v1", llm_api_key="k", llm_model="main", llm_fallback_model="lite")
+        with mock.patch.object(script.requests, "post", post), mock.patch("time.sleep") as sleep:
+            self.assertEqual(script._chat(s, "sys", "user"), "{}")
+        self.assertEqual(seen, ["main", "lite"])
+        self.assertTrue(all(c.args[0] == 0 for c in sleep.call_args_list))   # no 15/45/90 s waits
+
+
 if __name__ == "__main__":
     unittest.main()

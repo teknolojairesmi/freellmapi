@@ -42,6 +42,7 @@ def _flag(name: str, default: bool = False) -> bool:
 
 
 GEMINI_OPENAI_BASE = "https://generativelanguage.googleapis.com/v1beta/openai"
+GEMINI_FALLBACK_MODEL = "gemini-3.5-flash-lite"
 GEMINI_DEFAULT_MODEL = "gemini-3.8-flash"
 
 ENGINE_ALIASES = {"a": "comedy", "motor-a": "comedy", "comedy": "comedy",
@@ -74,6 +75,11 @@ class Settings:
     llm_model: str = field(default_factory=lambda: _env("STUDIO_LLM_MODEL")
                            or (GEMINI_DEFAULT_MODEL if _env("GEMINI_API_KEY") and not _env("STUDIO_LLM_BASE_URL")
                                else "auto"))
+    # Used only when the main model's free daily quota is used up (HTTP 429).
+    # Gemini 3.8 Flash allows ~20 free requests a day; Flash-Lite many more.
+    llm_fallback_model: str = field(default_factory=lambda: _env("STUDIO_LLM_FALLBACK_MODEL")
+                                    or (GEMINI_FALLBACK_MODEL if _env("GEMINI_API_KEY")
+                                        and not _env("STUDIO_LLM_BASE_URL") else ""))
     # Hard ceiling of script-writing calls per engine per day (free quota guard).
     llm_max_calls_per_day: int = field(default_factory=lambda: int(_env("STUDIO_LLM_MAX_CALLS_PER_DAY", "16")))
     # Metricool Free plan: at most 20 scheduled posts a month (user: stay on the free plan).

@@ -170,26 +170,40 @@ def _chat(settings: Settings, system: str, user: str) -> str:
     # A failed or refused request is not billed and does not count as a script call.
     import time
     last = ""
-    for wait in (0, 15, 45, 90):
-        time.sleep(wait)
-        try:
-            r = requests.post(settings.llm_base_url.rstrip("/") + "/chat/completions", json=body, headers=headers,
-                              timeout=180)
-        except (requests.exceptions.InvalidURL, requests.exceptions.MissingSchema,
-                requests.exceptions.InvalidSchema) as exc:
-            raise ScriptError(f"script model address is invalid ({type(exc).__name__}); not retried") from exc
-        except requests.exceptions.ReadTimeout as exc:
-            # The server may still be writing the answer: never send the same request twice.
-            raise ScriptTimeout("script model did not answer within 180 s; not retried") from exc
-        except requests.RequestException as exc:  # connection never made: safe to retry
-            last = type(exc).__name__
-            continue
-        if r.status_code in (429, 500, 502, 503, 504):
-            last = f"HTTP {r.status_code}"
-            continue
-        r.raise_for_status()
-        return r.json()["choices"][0]["message"]["content"]
-    raise ScriptUnavailable(f"script model unavailable after 4 tries ({last})")
+    models = [settings.llm_model] + ([settings.llm_fallback_model] if settings.llm_fallback_model
+                                     and settings.llm_fallback_model != settings.llm_model else [])
+    for model in models:
+        body["model"] = model
+        for wait in (0, 15, 45, 90):
+            time.sleep(wait)
+            try:
+                r = requests.post(settings.llm_base_url.rstrip("/") + "/chat/completions", json=body,
+                                  headers=headers, timeout=180)
+            except (requests.exceptions.InvalidURL, requests.exceptions.MissingSchema,
+                    requests.exceptions.InvalidSchema) as exc:
+                raise ScriptError(f"script model address is invalid ({type(exc).__name__}); not retried") from exc
+            except requests.exceptions.ReadTimeout as exc:
+                # The server may still be writing the answer: never send the same request twice.
+                raise ScriptTimeout("script model did not answer within 180 s; not retried") from exc
+            except requests.RequestException as exc:  # connection never made: safe to retry
+                last = type(exc).__name__
+                continue
+            if r.status_code in (429, 500, 502, 503, 504):
+                last = f"{model} HTTP {r.status_code}"
+                try:  # keep the service's own reason (e.g. per-minute vs per-day quota); never the key
+                    err = r.json()
+                    err = err[0] if isinstance(err, list) else err
+                    msg = str((err.get("error") or {}).get("message", ""))[:240]
+                    if msg:
+                        last += f": {msg}"
+                except (ValueError, AttributeError, IndexError):
+                    pass
+                if r.status_code == 429 and re.search(r"per ?day|PerDay|daily", last, re.IGNORECASE):
+                    break  # today's free quota for this model is used up: waiting will not help
+                continue
+            r.raise_for_status()
+            return r.json()["choices"][0]["message"]["content"]
+    raise ScriptUnavailable(f"script model unavailable ({last})")
 
 
 def _extract_json(text: str) -> dict[str, Any]:

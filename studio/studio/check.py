@@ -44,8 +44,15 @@ def check_llm(s: Settings) -> dict:
         ids = [m.get("id", "") for m in (r.json().get("data") or [])]
         want = s.llm_model
         has = any(i == want or i.endswith("/" + want) for i in ids) or want == "auto"
+        lite = [i.split("/")[-1] for i in ids if "flash-lite" in i]
+        fb = s.llm_fallback_model
+        fb_note = ""
+        if fb:
+            fb_has = any(i == fb or i.endswith("/" + fb) for i in ids)
+            fb_note = f"; yedek '{fb}' {'var' if fb_has else 'YOK'}"
         return _row(name, OK if has else FAIL,
-                    f"GET /models HTTP 200, {len(ids)} model; '{want}' {'var' if has else 'YOK'}"
+                    f"GET /models HTTP 200, {len(ids)} model; '{want}' {'var' if has else 'YOK'}{fb_note}"
+                    + (f"; flash-lite: {', '.join(lite)[:200]}" if lite else "")
                     + ("" if has else "; örnek: " + ", ".join(i.split("/")[-1] for i in ids if "flash" in i)[:300]))
     except requests.RequestException as exc:
         return _row("Senaryo modeli", FAIL, type(exc).__name__)
