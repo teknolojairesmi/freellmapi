@@ -20,6 +20,7 @@
   report [YYYYMMDD]        daily production & publishing report
   estimate <script.json>   cost estimate without producing
   brands                   list Metricool brands (to find blogId)
+  stock                        stock QC-passed videos with ready-to-paste texts (no posting)
   enable-auto / disable-auto   switch automatic publishing mode
 """
 from __future__ import annotations
@@ -129,6 +130,9 @@ def main(argv: list[str]) -> int:
     elif cmd == "archive":
         from .storage import archive_all
         print(json.dumps(archive_all(s, ledger), ensure_ascii=False, indent=2))
+    elif cmd == "stock":
+        from .storage import stock_videos
+        print(json.dumps(stock_videos(s, ledger), ensure_ascii=False, indent=2))
     elif cmd == "run-log":
         from .storage import store_run_log
         print(json.dumps(store_run_log(s, ledger), ensure_ascii=False, indent=2))

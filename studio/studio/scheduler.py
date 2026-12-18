@@ -16,7 +16,7 @@ from .config import ENGINE_LABEL, Settings
 from .db import Ledger
 from .script import ScriptUnavailable, angle_for, generate
 
-QUOTA = {"comedy": 0, "tech": 4}
+QUOTA = {"comedy": 0, "tech": 5}
 
 
 def blocked_reason(settings: Settings, engine: str) -> str | None:

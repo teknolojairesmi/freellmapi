@@ -225,7 +225,7 @@ class EngineSeparationTests(unittest.TestCase):
 
     def test_comedy_is_switched_off(self):
         from studio.scheduler import QUOTA, run_engine
-        self.assertEqual(QUOTA, {"comedy": 0, "tech": 4})
+        self.assertEqual(QUOTA, {"comedy": 0, "tech": 5})
         with tempfile.TemporaryDirectory() as d:
             s = _settings(data_dir=Path(d), engine="comedy", paid_generation=True, llm_base_url="http://x")
             out = run_engine(s, Ledger(s.db_path), "comedy")
@@ -715,8 +715,8 @@ class RobustnessTests(unittest.TestCase):
             with mock.patch.object(scheduler, "generate", side_effect=gen), \
                     mock.patch.object(scheduler.trends, "notes", return_value=""):
                 out = scheduler.run_engine(s, Ledger(s.db_path), "tech")
-        self.assertEqual(len(calls), 4)          # all four slots were attempted
-        self.assertEqual(len(out["skipped"]), 4)
+        self.assertEqual(len(calls), 5)          # all five daily videos were attempted
+        self.assertEqual(len(out["skipped"]), 5)
 
 
 class YouTubePrivateTestUploadTests(unittest.TestCase):
@@ -874,6 +874,51 @@ class ScriptFallbackModelTests(unittest.TestCase):
             self.assertEqual(script._chat(s, "sys", "user"), "{}")
         self.assertEqual(seen, ["main", "lite"])
         self.assertTrue(all(c.args[0] == 0 for c in sleep.call_args_list))   # no 15/45/90 s waits
+
+
+class StockModeTests(unittest.TestCase):
+    def _script(self, title):
+        sc = json.loads(json.dumps(EXAMPLE))
+        sc["captions"]["youtube"].update({"title": title, "description":
+                                          "Wi-Fi 7 neden bu kadar hızlı? Üç yeniliği anlattık, sen ne düşünüyorsun? 👇",
+                                          "hashtags": ["#shorts", "#wifi7", "#modem"]})
+        sc["captions"]["instagram"]["hashtags"] = ["#wifi7", "#modem", "#internet", "#teknoloji", "#ag"]
+        sc["captions"]["tiktok"]["hashtags"] = ["#wifi7", "#modem", "#shorts"]
+        return sc
+
+    def test_nothing_is_published_in_stock_mode(self):
+        from studio import publisher
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", publisher="none", auto_publish=True)
+            led = Ledger(s.db_path)
+            led.add_video("v1", "tech", "t", "t", EXAMPLE)
+            led.update_video("v1", status="approved")
+            self.assertEqual(publisher.publish_ready(s, led), [])
+            with self.assertRaises(RuntimeError):
+                publisher.publish_video(s, led, "v1")
+            self.assertEqual(led.posts(), [])
+
+    def test_good_video_is_stocked_and_bad_title_rejected(self):
+        from unittest import mock
+        from studio import storage
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", publisher="none")
+            led = Ledger(s.db_path)
+            for vid, title in (("v1", "Wi-Fi 7 modeminizi çöpe mi atacak? 🤯🚀"), ("v2", "Test Video")):
+                led.add_video(vid, "tech", vid, vid, self._script(title))
+                f = Path(d) / vid / "final.mp4"
+                f.parent.mkdir()
+                f.write_bytes(b"0")
+                led.update_video(vid, status="qc_passed", video_path=str(f),
+                                 public_url=f"https://h/r/{vid}.mp4")
+            uploaded = []
+            with mock.patch.object(storage, "publish_file",
+                                   side_effect=lambda s_, path, name, ct="": uploaded.append((name, path.read_text())) or name):
+                out = storage.stock_videos(s, led)
+        self.assertEqual(out, {"stocked": ["v1"], "rejected": ["v2"]})
+        share = dict(uploaded)["v1-paylasim.txt"]
+        self.assertIn("Başlık: Wi-Fi 7 modeminizi çöpe mi atacak? 🤯🚀", share)
+        self.assertIn("#wifi7", share)
 
 
 if __name__ == "__main__":

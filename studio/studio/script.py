@@ -230,14 +230,11 @@ def _check_calls(settings: Settings, ledger: Any) -> None:
 # Creative angles: each slot of the day gets a different one, rotated daily, so
 # the four videos of a day never share a format.
 ANGLES = (
-    "Şaşırtıcı bir rakam ya da gerçekle aç, sonra nedenini adım adım açıkla.",
-    "Yaygın bir efsaneyi çürüt: 'Herkes X sanıyor ama aslında...' yapısı.",
+    "Şaşırtıcı rakamlar: güçlü bir rakam ya da gerçekle aç, sonra nedenini adım adım açıkla.",
+    "Efsane çürütme: 'Herkes X sanıyor ama aslında...' yapısıyla yaygın bir yanlışı düzelt.",
     "Karşılaştırma: iki teknolojiyi/ürünü/yöntemi kafa kafaya koy ve kazananı söyle.",
-    "Pratik ipucu: izleyicinin bugün telefonunda/bilgisayarında deneyebileceği 2-3 adım.",
-    "Mini hikâye: gerçek bir olay ya da buluşun hikâyesini gerilimli anlat.",
-    "Geleceğe bakış: bu teknoloji 5 yıl içinde hayatımızı nasıl değiştirecek?",
-    "Perde arkası: günlük kullandığımız bir şeyin içeride nasıl çalıştığını göster.",
-    "Liste: konuyla ilgili 3 hızlı ve şaşırtıcı bilgi, en güçlüsü sonda.",
+    "Pratik teknoloji ipucu: izleyicinin bugün telefonunda/bilgisayarında deneyebileceği 2-3 adım.",
+    "Mini hikâye: gerçek bir olayın ya da buluşun hikâyesini gerilimli anlat.",
 )
 
 GENERIC_TITLE = re.compile(r"\b(test|deneme|örnek|ornek|başlık|baslik|untitled|sample)\b|\bvideo\s*\d+\b",
@@ -248,7 +245,10 @@ EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF]")
 
 
 def angle_for(day: str, slot_index: int) -> str:
-    return ANGLES[(int(day) + slot_index) % len(ANGLES)]
+    """The day's i-th video gets a different angle; the order shifts every day."""
+    from datetime import date
+    d = date(int(day[:4]), int(day[4:6]), int(day[6:8])).toordinal()
+    return ANGLES[(d + slot_index) % len(ANGLES)]
 
 
 def _norm_tags(tags: list[str]) -> frozenset[str]:
@@ -260,8 +260,8 @@ def title_problems(title: str) -> list[str]:
     """Rules every YouTube title must meet before it may be published."""
     t = (title or "").strip()
     problems = []
-    if len(t) < 15:
-        problems.append("youtube.title is empty or too short (min 15 chars)")
+    if not 25 <= len(t) <= 70:
+        problems.append(f"youtube.title must be 25-70 characters (now {len(t)})")
     if GENERIC_TITLE.search(t):
         problems.append("youtube.title looks like a placeholder (test/deneme/video N/örnek)")
     return problems
@@ -272,7 +272,7 @@ def packaging_problems(script: dict[str, Any], recent: list[dict[str, Any]] | No
     caps = script.get("captions", {})
     yt = caps.get("youtube", {})
     problems = title_problems(yt.get("title", ""))
-    if not EMOJI.search(yt.get("title", "")):
+    if not 1 <= len(EMOJI.findall(yt.get("title", ""))) <= 2:
         problems.append("youtube.title needs 1-2 fitting emojis")
     if len(yt.get("description", "").strip()) < 40:
         problems.append("youtube.description must be 2-3 real sentences")

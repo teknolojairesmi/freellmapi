@@ -94,6 +94,8 @@ def _queued(ledger: Ledger, video_id: str, reason: str) -> dict:
 
 def publish_video(settings: Settings, ledger: Ledger, video_id: str, private_test: bool = False,
                   when: str | None = None) -> dict:
+    if settings.publisher == "none":
+        raise RuntimeError("publishing is switched off (STUDIO_PUBLISHER=none): videos are stocked, not posted")
     if settings.publisher == "direct":
         return _publish_direct(settings, ledger, video_id, when)
     return _publish_metricool(settings, ledger, video_id, private_test, when)
@@ -369,6 +371,8 @@ def _publish_metricool(settings: Settings, ledger: Ledger, video_id: str, privat
 
 def publish_ready(settings: Settings, ledger: Ledger, video_id: str | None = None,
                   private_test: bool = False) -> list[dict]:
+    if settings.publisher == "none":
+        return []   # stock-only mode: the user publishes by hand
     if video_id:
         v = ledger.get_video(video_id)
         if not v:
