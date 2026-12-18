@@ -37,7 +37,7 @@ def daily(settings: Settings, ledger: Ledger, day: str | None = None) -> str:
         "SELECT status FROM posts WHERE video_id=?", (v["id"],)) if p["status"] == "published")
     failed = sum(1 for v in vids for p in ledger.conn.execute(
         "SELECT status FROM posts WHERE video_id=?", (v["id"],)) if p["status"] in ("error", "gave_up"))
-    lines.append(f"Yayın: {published} platform gönderisi yayınlandı (Metricool onaylı), {failed} başarısız")
+    lines.append(f"Yayın: {published} platform gönderisi yayınlandı (platformun onayladığı), {failed} başarısız")
     lines.append("")
     for v in vids:
         lines.append(f"## {v['id']}")
@@ -80,7 +80,7 @@ def daily(settings: Settings, ledger: Ledger, day: str | None = None) -> str:
             lines.append("- ⚠️ UYARI: ücretsiz limit doldu. Yeni videolar sırada bekliyor, ücretli işlem başlatılmadı.")
         if not settings.metricool_token:
             lines.append("- ⚠️ Metricool yayın bağlantısı yok: videolar güvenle saklanıyor, yayın yapılmıyor.")
-    lines.append(f"- Sırada bekleyen (kalite kontrolden geçmiş, henüz planlanmamış) video: {len(queued)}")
+    lines.append(f"- Kalite kontrolden geçmiş, henüz gerçek yayına planlanmamış video: {len(queued)}")
     unsure = ledger.posts("uncertain")
     if unsure:
         lines.append(f"- ⚠️ {len(unsure)} gönderinin sonucu belirsiz; platformda kontrol edilmeli: "
