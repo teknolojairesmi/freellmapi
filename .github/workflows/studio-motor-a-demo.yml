@@ -55,12 +55,39 @@ jobs:
           path: voice/
           retention-days: 3
 
+  blender:
+    # Download Blender once (download.blender.org refuses many parallel downloads), cache it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: blender.tar.xz
+          key: blender-4.2-lts-v1
+      - name: Download official Blender 4.2 LTS
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          base=https://download.blender.org/release/Blender4.2/
+          for i in 1 2 3 4 5; do
+            file=$(curl -fsSL -A "Mozilla/5.0" "$base" | grep -o 'blender-4\.2\.[0-9]*-linux-x64\.tar\.xz' | sort -V | tail -1) \
+              && curl -fsSL -A "Mozilla/5.0" "$base$file" -o blender.tar.xz && break
+            sleep $((i * 20))
+          done
+          test -s blender.tar.xz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blender
+          path: blender.tar.xz
+          retention-days: 1
+          compression-level: 0
+
   render:
-    needs: voice
+    needs: [voice, blender]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         chunk: ["1-12", "13-24", "25-36", "37-48", "49-60", "61-72", "73-84", "85-96", "97-108", "109-120", "121-132", "133-144", "145-156", "157-168", "169-180", "181-192"]
     steps:
@@ -76,14 +103,14 @@ jobs:
           git init -q /tmp/mpfb2 && cd /tmp/mpfb2
           git remote add origin https://github.com/makehumancommunity/mpfb2.git
           git fetch -q --depth 1 origin "$MPFB_SHA" && git checkout -q FETCH_HEAD
-      - name: Install official Blender 4.2 LTS
-        id: blender
+      - uses: actions/download-artifact@v4
+        with:
+          name: blender
+          path: /tmp/bl
+      - name: Install Blender
         run: |
           sudo apt-get install -y -q fonts-dejavu-core >/dev/null
-          base=https://download.blender.org/release/Blender4.2/
-          file=$(curl -fsSL "$base" | grep -o 'blender-4\.2\.[0-9]*-linux-x64\.tar\.xz' | sort -V | tail -1)
-          curl -fsSL "$base$file" -o /tmp/b.tar.xz
-          mkdir -p /opt/blender && tar -xf /tmp/b.tar.xz -C /opt/blender --strip-components=1
+          mkdir -p /opt/blender && tar -xf /tmp/bl/blender.tar.xz -C /opt/blender --strip-components=1
       - name: Render frames ${{ matrix.chunk }}
         env:
           MPFB_DATA: /tmp/mpfb2/src/mpfb/data
