@@ -1,0 +1,17 @@
+{
+  "series": "Evdeki Kaos",
+  "style": "stylized 3D animation, Pixar-like, soft global illumination, warm cinematic lighting, vertical 9:16, shallow depth of field",
+  "characters": {
+    "KEMAL": "a clumsy Turkish husband in his late 30s, round friendly face, thick black eyebrows, short black hair with a small bald spot, neat short beard, mustard-yellow knitted sweater, dark blue jeans, brown house slippers",
+    "AYLIN": "a clever Turkish wife in her mid 30s, expressive big brown eyes, long dark-brown wavy hair in a loose ponytail, emerald-green blouse, beige trousers, small gold hoop earrings"
+  },
+  "locations": {
+    "kitchen": "a cozy modern Turkish apartment kitchen, white cabinets, terracotta tiles, a copper teapot (caydanlik) on the stove, plants on the window sill, morning light",
+    "living_room": "a warm living room with a teal sofa, patterned Turkish rug, wooden coffee table with tea glasses, large window with city view, evening lamp light",
+    "balcony": "a small city balcony with potted geraniums, a drying rack with laundry, apartment buildings in the background"
+  },
+  "reference_images": {
+    "KEMAL": "characters/kemal.png",
+    "AYLIN": "characters/aylin.png"
+  }
+}

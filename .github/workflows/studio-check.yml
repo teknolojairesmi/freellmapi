@@ -1,0 +1,96 @@
+name: Studio connection check
+
+# Read-only: confirms each studio secret is present and the service answers.
+# It never generates media or audio, never posts, never spends credits, and never
+# prints a secret value (GitHub also masks secrets in logs automatically).
+# Each integration is its own step and receives only its own secrets.
+on:
+  push:
+    paths:
+      - "studio/**"
+      - ".github/workflows/studio-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: studio
+    env:
+      STUDIO_DATA_DIR: /tmp/studio-check
+      # Paid switches are read from repository variables and default to off.
+      STUDIO_PAID_GENERATION: ${{ vars.STUDIO_PAID_GENERATION || 'false' }}
+      # Same default as the Motor B workflow (voice on, free quota only). The check never synthesises.
+      STUDIO_TTS_ENABLED: ${{ vars.STUDIO_TTS_ENABLED || 'true' }}
+      RUNWAY_DAILY_CREDIT_CAP: ${{ vars.RUNWAY_DAILY_CREDIT_CAP || '0' }}
+      GOOGLE_TTS_VOICE: ${{ vars.GOOGLE_TTS_VOICE || 'tr-TR-Wavenet-E' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: pip install -q -r requirements.txt
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests
+
+      - name: Safety switches
+        run: python -m studio check --only safety --annotate
+
+      - name: Runway connection (free GET /v1/organization)
+        env:
+          RUNWAY_API_KEY: ${{ secrets.RUNWAY_API_KEY }}
+        run: python -m studio check --only runway --annotate || true
+
+      - name: Google TTS connection (free GET /v1/voices, no synthesis)
+        env:
+          GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
+          GOOGLE_TTS_CREDENTIALS_JSON: ${{ secrets.GOOGLE_TTS_CREDENTIALS_JSON }}
+        run: python -m studio check --only google_tts --annotate || true
+
+      - name: YouTube connection (token + own channel name, uploads nothing)
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: python -m studio check --only youtube --annotate || true
+
+      - name: Instagram connection (account name + 24h publishing limit, posts nothing)
+        env:
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+        run: python -m studio check --only instagram --annotate || true
+
+      - name: TikTok connection (creator info, posts nothing)
+        env:
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
+        run: python -m studio check --only tiktok --annotate || true
+
+      - name: GitHub token for renewing platform tokens (reads the public key only)
+        env:
+          STUDIO_SECRETS_TOKEN: ${{ secrets.STUDIO_SECRETS_TOKEN }}
+        run: python -m studio check --only github_secrets --annotate || true
+
+      - name: Metricool connection (read-only brand list)
+        env:
+          METRICOOL_USER_TOKEN: ${{ secrets.METRICOOL_USER_TOKEN }}
+          METRICOOL_USER_ID: ${{ secrets.METRICOOL_USER_ID }}
+          METRICOOL_BLOG_ID: ${{ secrets.METRICOOL_BLOG_ID }}
+        run: python -m studio check --only metricool --annotate || true
+
+      - name: Script model connection (free GET /models, Gemini or other)
+        env:
+          STUDIO_LLM_BASE_URL: ${{ secrets.STUDIO_LLM_BASE_URL }}
+          STUDIO_LLM_API_KEY: ${{ secrets.STUDIO_LLM_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          STUDIO_LLM_MODEL: ${{ vars.STUDIO_LLM_MODEL }}
+        run: python -m studio check --only llm --annotate || true

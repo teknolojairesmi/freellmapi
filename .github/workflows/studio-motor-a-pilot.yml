@@ -1,0 +1,95 @@
+name: Studio Motor A pilot (free Blender render)
+
+# Free test of Motor A: Kemal & Aylin built in code, rendered with open-source
+# Blender (Cycles, CPU) on GitHub's free runners. No paid service, nothing posted.
+# Frames are split over parallel jobs; the result goes to the "studio-tests" pre-release.
+on:
+  # Motor A is switched off by the user (2026-12-18): no automatic runs on push.
+  # Manual run only (Actions tab, once this file is on the main branch).
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: studio-motor-a-pilot
+  cancel-in-progress: true
+
+env:
+  RES: 720x1280
+  SAMPLES: "24"
+  FPS: "24"
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      matrix:
+        chunk: ["1-49", "50-97", "98-145", "146-193"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install official Blender 4.2 LTS (falls back to Ubuntu package)
+        id: blender
+        run: |
+          base=https://download.blender.org/release/Blender4.2/
+          file=$(curl -fsSL "$base" | grep -o 'blender-4\.2\.[0-9]*-linux-x64\.tar\.xz' | sort -V | tail -1 || true)
+          if [ -n "$file" ] && curl -fsSL "$base$file" -o /tmp/b.tar.xz; then
+            mkdir -p /opt/blender && tar -xf /tmp/b.tar.xz -C /opt/blender --strip-components=1
+            echo "bin=/opt/blender/blender" >> "$GITHUB_OUTPUT"; echo "denoise=" >> "$GITHUB_OUTPUT"
+          else
+            sudo apt-get update -q && sudo apt-get install -y -q blender
+            echo "bin=blender" >> "$GITHUB_OUTPUT"; echo "denoise=--no-denoise" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Render frames ${{ matrix.chunk }}
+        run: |
+          s=${{ matrix.chunk }}; start=${s%-*}; end=${s#*-}
+          t0=$(date +%s)
+          ${{ steps.blender.outputs.bin }} -b -noaudio -P studio/blender/motor_a_pilot.py -- \
+            --out frames --res "$RES" --samples "$SAMPLES" --fps "$FPS" --start "$start" --end "$end" \
+            ${{ steps.blender.outputs.denoise }} | grep -E "^Saved|Error" || true
+          t1=$(date +%s)
+          n=$(ls frames | wc -l)
+          ver=$(${{ steps.blender.outputs.bin }} --version | head -1)
+          echo "::notice title=render ${{ matrix.chunk }}::$ver, $n kare, $((t1-t0)) sn, $RES, $SAMPLES örnek, $(nproc) çekirdek"
+          [ "$n" -eq $((end-start+1)) ]
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.chunk }}
+          path: frames/
+          retention-days: 3
+
+  assemble:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ffmpeg
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg && pip install -q -r studio/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          path: frames
+          merge-multiple: true
+      - name: Sound design, 9:16 assembly and QC
+        working-directory: studio
+        run: |
+          python blender/assemble.py ../frames ../out "$FPS" | tee ../out.json
+          echo "::notice title=Motor A pilot QC::$(tail -1 ../out.json)"
+      - name: Upload for review (not published anywhere)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ffmpeg -v error -y -ss 6.5 -i out/motor-a-pilot.mp4 -frames:v 1 out/motor-a-pilot.jpg
+          gh release upload studio-tests out/motor-a-pilot.mp4 out/motor-a-pilot.jpg --clobber -R "$GITHUB_REPOSITORY"

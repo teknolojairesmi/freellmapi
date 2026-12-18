@@ -1,0 +1,159 @@
+name: Studio Motor A demo (realistic people, Turkish dialogue)
+
+# Motor A test scene "Şekerli Çorba" (~8 s). Free only:
+# - People: MakeHuman CC0 data (pinned), built by our own code; Blender 4.2 LTS (open source).
+# - Voices: Google Cloud TTS WaveNet, free tier only (refuses if a limit could be passed).
+# - Render: Cycles on CPU, frames split over 16 parallel free runners.
+# Nothing is posted; the result goes to the "studio-tests" pre-release.
+on:
+  # Motor A is switched off by the user (2026-12-18): no automatic runs on push.
+  # Manual run only (Actions tab, once this file is on the main branch).
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: studio-motor-a-demo
+  cancel-in-progress: true
+
+env:
+  SCENE: studio/blender/scenes/seker_corba.json
+  RES: 720x1280
+  SAMPLES: "12"
+  MPFB_SHA: 232321450cb8f1090efb30dd70465c6749dc94d6
+
+jobs:
+  voice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r studio/requirements.txt
+      - name: Turkish dialogue (Google WaveNet, free tier only)
+        env:
+          GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
+          STUDIO_TTS_ENABLED: "true"
+          STUDIO_TTS_FREE_ONLY: "true"
+          STUDIO_DATA_DIR: /tmp/voice-data
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python studio/blender/dialogue.py "$SCENE" voice --provider google | tee voice.json
+          echo "::notice title=voice::$(cat voice.json)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice
+          path: voice/
+          retention-days: 3
+
+  blender:
+    # Download Blender once (download.blender.org refuses many parallel downloads), cache it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: blender.tar.xz
+          key: blender-4.2-lts-v1
+      - name: Download official Blender 4.2 LTS
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          base=https://download.blender.org/release/Blender4.2/
+          for i in 1 2 3 4 5; do
+            file=$(curl -fsSL -A "Mozilla/5.0" "$base" | grep -o 'blender-4\.2\.[0-9]*-linux-x64\.tar\.xz' | sort -V | tail -1) \
+              && curl -fsSL -A "Mozilla/5.0" "$base$file" -o blender.tar.xz && break
+            sleep $((i * 20))
+          done
+          test -s blender.tar.xz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blender
+          path: blender.tar.xz
+          retention-days: 1
+          compression-level: 0
+
+  render:
+    needs: [voice, blender]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: ["1-12", "13-24", "25-36", "37-48", "49-60", "61-72", "73-84", "85-96", "97-108", "109-120", "121-132", "133-144", "145-156", "157-168", "169-180", "181-192"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: voice
+          path: voice
+      - name: MakeHuman CC0 data (pinned, data files only)
+        run: |
+          git init -q /tmp/mpfb2 && cd /tmp/mpfb2
+          git remote add origin https://github.com/makehumancommunity/mpfb2.git
+          git fetch -q --depth 1 origin "$MPFB_SHA" && git checkout -q FETCH_HEAD
+      - uses: actions/download-artifact@v4
+        with:
+          name: blender
+          path: /tmp/bl
+      - name: Install Blender
+        run: |
+          sudo apt-get install -y -q fonts-dejavu-core >/dev/null
+          mkdir -p /opt/blender && tar -xf /tmp/bl/blender.tar.xz -C /opt/blender --strip-components=1
+      - name: Render frames ${{ matrix.chunk }}
+        env:
+          MPFB_DATA: /tmp/mpfb2/src/mpfb/data
+        run: |
+          s=${{ matrix.chunk }}; start=${s%-*}; end=${s#*-}
+          t0=$(date +%s)
+          /opt/blender/blender -b -noaudio -P studio/blender/motor_a_scene.py -- --scene "$SCENE" \
+            --lipsync voice/lipsync.json --out frames --res "$RES" --samples "$SAMPLES" \
+            --start "$start" --end "$end" > render.log 2>&1 || { tail -40 render.log; exit 1; }
+          t1=$(date +%s)
+          n=$(ls frames | wc -l)
+          echo "::notice title=render ${{ matrix.chunk }}::$n kare, $((t1-t0)) sn (sahne kurulumu dahil), $RES, $SAMPLES örnek, $(nproc) çekirdek"
+          [ "$n" -eq $((end-start+1)) ]
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.chunk }}
+          path: frames/
+          retention-days: 3
+
+  assemble:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg && pip install -q -r studio/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          path: frames
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: voice
+          path: voice
+      - name: Sound mix, 9:16 assembly and QC
+        run: |
+          python studio/blender/assemble_scene.py frames voice "$SCENE" out | tee out.json
+          echo "::notice title=Motor A demo QC::$(tail -1 out.json)"
+      - name: Upload for review (not published anywhere)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ffmpeg -v error -y -ss 1.5 -i out/motor-a-demo.mp4 -frames:v 1 out/motor-a-demo.jpg
+          gh release upload studio-tests out/motor-a-demo.mp4 out/motor-a-demo.jpg --clobber -R "$GITHUB_REPOSITORY"

@@ -1,0 +1,90 @@
+name: Studio test render (free Google TTS)
+
+# One-off test renders requested by adding a script under studio/test-requests/.
+# - Tech engine only: Runway / paid generation stays disabled.
+# - Google voice is enabled ONLY inside this job, in free-only mode: the run
+#   refuses before sending anything if the monthly free tier could be exceeded,
+#   and a single video may not exceed 3000 characters.
+# - Every workflow shares one monthly character counter (branch studio-usage)
+#   and stops at 3.5 million characters, below the 4 million free tier.
+# - Nothing is posted anywhere; the video, its voice and mix audio, subtitles,
+#   delivery notes and this run's report and event log are uploaded to the
+#   "studio-tests" pre-release (an older file with the same name is kept under
+#   a dated name, never deleted).
+on:
+  push:
+    paths:
+      - "studio/test-requests/*.json"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: studio-test-render
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: studio
+    env:
+      STUDIO_DATA_DIR: /tmp/studio-test
+      STUDIO_ENGINE: B   # Motor B only (Motor A is switched off)
+      STUDIO_TIMEZONE: Europe/Istanbul
+      STUDIO_PAID_GENERATION: "false"
+      STUDIO_AUTO_PUBLISH: "false"
+      STUDIO_DRY_RUN: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ffmpeg and fonts
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg fonts-inter fonts-dejavu-core
+
+      - name: Install studio
+        run: pip install -q -r requirements.txt
+
+      - name: Render changed test requests (Google TTS, free tier only)
+        env:
+          GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
+          STUDIO_TTS_PROVIDER: google
+          STUDIO_TTS_ENABLED: "true"
+          STUDIO_TTS_FREE_ONLY: "true"
+          GOOGLE_TTS_VOICE: ${{ vars.GOOGLE_TTS_VOICE || 'tr-TR-Wavenet-E' }}
+          # Shared monthly character counter (branch studio-usage) needs the token.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Only the request files added or changed in THIS push are rendered (never "all").
+          if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] \
+             && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            base="$BEFORE"
+          else
+            base="HEAD~1"
+          fi
+          changed=$(git diff --name-only --diff-filter=AM "$base" HEAD -- test-requests/ | sed 's#^studio/##')
+          if [ -z "$changed" ]; then echo "No new or changed test request in this push; nothing rendered."; exit 0; fi
+          for f in $changed; do
+            [ -f "$f" ] || continue
+            echo "::group::$f"
+            python -m studio test-render "$f"
+            echo "::endgroup::"
+          done
+
+      - name: Upload result for review (not published anywhere)
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STUDIO_MEDIA_RELEASE_TAG: studio-tests
+        run: |
+          python -m studio archive
+          python -m studio run-log
+          python -m studio report >> "$GITHUB_STEP_SUMMARY"

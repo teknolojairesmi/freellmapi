@@ -1,0 +1,37 @@
+{
+  "engine": "tech",
+  "topic": "Telefonlardaki yapay zeka cipi NPU nedir",
+  "idea": "Telefonların içinde sadece yapay zekâ için çalışan gizli bir işlemci olduğunu ve fotoğraflardan sesli asistana kadar neleri hızlandırdığını 45 saniyede anlatıyoruz.",
+  "titles": [
+    "Telefonunda Gizli Bir Beyin Var!",
+    "NPU Nedir? Telefonundaki Yapay Zekâ Çipi",
+    "Fotoğrafların Neden Bu Kadar İyi? Cevap: NPU"
+  ],
+  "thumbnail_idea": "Karanlık arka planda yarı saydam bir telefon, içinde neon camgöbeği parlayan bir çip; üstte dev yazı: 'GİZLİ BEYİN'. Sağ üstte kırmızı ok.",
+  "hook": "Telefonunda gizli bir beyin var",
+  "scenes": [
+    {"onscreen": "NPU NEDİR?", "narration": "Telefonunun içinde, sadece *yapay zekâ* için çalışan ayrı bir işlemci var... Adı: NPU.", "visual_prompt": "transparent smartphone x-ray view, glowing neural processing chip inside, cyan neon, dark cyber background, vertical 9:16", "accent": "cyan"},
+    {"onscreen": "SİNİR AĞI İŞLEMCİSİ", "narration": "NPU, sinir ağı işlem birimi demek. Klasik işlemci her işi yapar, ama NPU sadece bir işe odaklanır: *yapay zekâ hesapları.*", "visual_prompt": "abstract neural network of glowing nodes forming a chip shape, magenta neon lines, dark background, motion graphics", "accent": "magenta"},
+    {"onscreen": "FOTOĞRAF SİHRİ", "narration": "Gece çektiğin fotoğrafın aydınlık çıkması, portre modunda arka planın bulanıklaşması... bunların arkasında çoğu zaman NPU var.", "visual_prompt": "split screen night photo dark vs enhanced bright, portrait mode bokeh, lime neon UI overlays, vertical", "accent": "lime"},
+    {"onscreen": "İNTERNETSİZ ÇALIŞIR", "narration": "Üstelik bazı yapay zekâ özellikleri internete bile ihtiyaç duymadan, *doğrudan telefonunda* çalışır. Bu da hem daha hızlı, hem daha gizli demek.", "visual_prompt": "smartphone with crossed wifi icon, shield lock hologram, amber neon glow, cyber grid floor", "accent": "amber"},
+    {"onscreen": "SIRADAKİ ADIM", "narration": "Yeni nesil telefonlarda bu çipler her yıl daha da güçleniyor. Sence telefonundaki yapay zekâ seni gerçekten anlıyor mu? *Yorumlara yaz.*", "visual_prompt": "futuristic phone hologram with question mark, violet neon particles, dark space background", "accent": "violet"}
+  ],
+  "cta": "Sence telefonun seni anlıyor mu?",
+  "sound_design": "Karanlık synth pad ve yumuşak 100 BPM tempo; açılışta derin vuruş ve yükselen riser; her sahne geçişinde whoosh + dijital glitch; ekran yazıları belirirken kısa UI tıkları; seslendirme sırasında müzik otomatik kısılır (ducking); final kartında vurgulu impact.",
+  "captions": {
+    "youtube": {
+      "title": "Telefonunda Gizli Bir Beyin Var: NPU Nedir?",
+      "description": "Telefonunun içinde sadece yapay zekâ için çalışan bir işlemci olduğunu biliyor muydun? NPU'nun gece fotoğraflarından çevrimdışı yapay zekâya kadar neleri hızlandırdığını kısaca anlattık.",
+      "tags": ["NPU", "yapay zeka", "telefon", "akıllı telefon", "teknoloji", "işlemci", "yapay zeka çipi"],
+      "hashtags": ["#shorts", "#teknoloji", "#yapayzeka"]
+    },
+    "instagram": {
+      "caption": "Cebindeki gizli beyinle tanış 🧠📱 Gece fotoğrafların neden bu kadar net? Cevap NPU! Kaydet, sonra bir arkadaşına gönder.",
+      "hashtags": ["#yapayzeka", "#teknoloji", "#akıllıtelefon", "#NPU", "#teknolojai"]
+    },
+    "tiktok": {
+      "caption": "Telefonunun içinde yapay zekâya özel bir çip var 🤯 Sence seni anlıyor mu?",
+      "hashtags": ["#yapayzeka", "#teknoloji", "#öğrendiklerim", "#fyp"]
+    }
+  }
+}

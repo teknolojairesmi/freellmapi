@@ -1,0 +1,156 @@
+name: Studio Motor B (teknoloji)
+
+# Motor B runs on its own: own workflow, own ledger (studio/data/motor-b.db
+# kept on branch studio-data-b), own concurrency group, own report.
+# A failure here never touches the other engine.
+# Production: 08:00 Istanbul, 4 videos. Publishing slots: 12:00, 16:00, 20:00
+# and 21:00 Istanbul, automatic (user decision 2026-12-18: no per-video approval).
+# Publishing goes straight through the official YouTube, Instagram and TikTok
+# APIs (OAuth tokens stored as secrets, no passwords, no paid plan). YouTube gets
+# the video right after production with a scheduled publish time; Instagram and
+# TikTok are posted by the "due" runs at each slot time.
+# Only videos that passed QC are sent; a (video, platform) pair is never sent twice.
+on:
+  schedule:
+    - cron: "0 5 * * *"      # production, 08:00 Istanbul
+    - cron: "0 9 * * *"      # slot 12:00 Istanbul
+    - cron: "0 13 * * *"     # slot 16:00
+    - cron: "0 17 * * *"     # slot 20:00
+    - cron: "0 18 * * *"     # slot 21:00
+    - cron: "45 */3 * * *"   # status sync, token renewal
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "daily | due | report | check | publish | sync | backup | tiktok-auth-url | tiktok-auth"
+        required: true
+        default: report
+
+permissions:
+  contents: write
+
+concurrency:
+  group: studio-motor-b
+  cancel-in-progress: false
+
+jobs:
+  motor-b:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: studio
+    env:
+      STUDIO_ENGINE: B
+      STUDIO_DATA_DIR: ${{ github.workspace }}/studio/data
+      STUDIO_TIMEZONE: Europe/Istanbul
+      STUDIO_PLATFORMS: ${{ vars.STUDIO_PLATFORMS || 'youtube,instagram,tiktok' }}
+      STUDIO_PUBLISHER: ${{ vars.STUDIO_PUBLISHER || 'direct' }}
+      STUDIO_MONTHLY_POST_LIMIT: ${{ vars.STUDIO_MONTHLY_POST_LIMIT || '20' }}
+      TIKTOK_PRIVACY: ${{ vars.TIKTOK_PRIVACY || 'PUBLIC_TO_EVERYONE' }}
+      STUDIO_LLM_MODEL: ${{ vars.STUDIO_LLM_MODEL }}
+      STUDIO_LLM_MAX_CALLS_PER_DAY: ${{ vars.STUDIO_LLM_MAX_CALLS_PER_DAY || '10' }}
+      STUDIO_TTS_PROVIDER: google
+      GOOGLE_TTS_VOICE: ${{ vars.GOOGLE_TTS_VOICE || 'tr-TR-Wavenet-E' }}
+      # Real Google voice synthesis (user approved 2026-12-18), free quota only.
+      STUDIO_TTS_ENABLED: ${{ vars.STUDIO_TTS_ENABLED || 'true' }}
+      STUDIO_TTS_FREE_ONLY: "true"
+      STUDIO_PAID_GENERATION: "false"
+      # GO-LIVE SWITCH. Automatic publishing was approved by the user (2026-12-18), but it is
+      # held OFF until the user gives the final go-live approval after the end-to-end dry run.
+      # While off, videos are still produced daily, checked and kept safely in the queue.
+      STUDIO_AUTO_PUBLISH: ${{ vars.STUDIO_AUTO_PUBLISH || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ffmpeg and fonts
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg fonts-inter fonts-dejavu-core
+
+      - name: Install studio
+        run: pip install -q -r requirements.txt
+
+      - name: Restore ledger
+        run: |
+          mkdir -p data
+          if git fetch --depth=1 origin studio-data-b 2>/dev/null; then
+            git show FETCH_HEAD:motor-b.db > data/motor-b.db || true
+          fi
+
+      - name: Pick command
+        id: cmd
+        env:
+          INPUT_COMMAND: ${{ github.event.inputs.command }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            case "$INPUT_COMMAND" in *[\;\&\|\$\`]*) echo "invalid command"; exit 1;; esac
+            echo "args=$INPUT_COMMAND" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "0 5 * * *" ]; then
+            echo "args=daily" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" != "45 */3 * * *" ]; then
+            echo "args=due" >> "$GITHUB_OUTPUT"
+          else
+            echo "args=sync" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Apply automatic publishing switch
+        run: |
+          if [ "$STUDIO_AUTO_PUBLISH" = "true" ]; then python -m studio enable-auto; else python -m studio disable-auto; fi
+
+      - name: Run
+        # Secrets are given only to the steps that need them, as env variables.
+        env:
+          STUDIO_LLM_BASE_URL: ${{ secrets.STUDIO_LLM_BASE_URL }}
+          STUDIO_LLM_API_KEY: ${{ secrets.STUDIO_LLM_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
+          GOOGLE_TTS_CREDENTIALS_JSON: ${{ secrets.GOOGLE_TTS_CREDENTIALS_JSON }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
+          TIKTOK_AUTH_CODE: ${{ secrets.TIKTOK_AUTH_CODE }}
+          STUDIO_SECRETS_TOKEN: ${{ secrets.STUDIO_SECRETS_TOKEN }}
+          METRICOOL_USER_TOKEN: ${{ secrets.METRICOOL_USER_TOKEN }}
+          METRICOOL_USER_ID: ${{ secrets.METRICOOL_USER_ID }}
+          METRICOOL_BLOG_ID: ${{ secrets.METRICOOL_BLOG_ID }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python -m studio ${{ steps.cmd.outputs.args }}
+
+      - name: Archive finished videos (permanent copies, never deleted)
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python -m studio archive || true
+
+      - name: Report
+        if: always()
+        run: python -m studio report >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Save ledger (each run adds a commit, so history doubles as a backup)
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [ -f data/motor-b.db ] || exit 0
+          tmp=$(mktemp -d)
+          cd "$tmp"
+          git init -q -b studio-data-b
+          git config user.name "teknolojai-studio"
+          git config user.email "studio@users.noreply.github.com"
+          remote="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth=1 "$remote" studio-data-b 2>/dev/null; then
+            git reset -q --soft FETCH_HEAD
+          fi
+          cp "$GITHUB_WORKSPACE/studio/data/motor-b.db" .
+          git add motor-b.db
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Motor B ledger $(date -u +%FT%TZ)"
+          git push -q "$remote" HEAD:studio-data-b
