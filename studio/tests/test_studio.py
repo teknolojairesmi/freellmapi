@@ -418,14 +418,26 @@ class EngineSeparationTests(unittest.TestCase):
         self.assertEqual(p["providers"], [{"network": "facebook"}])
 
     def test_daily_script_call_cap(self):
-        from studio.script import ScriptError, _count_call
+        from studio.script import ScriptError, _check_calls, _record_call
         with tempfile.TemporaryDirectory() as d:
             s = _settings(llm_max_calls_per_day=2)
             led = Ledger(Path(d) / "x.db")
-            _count_call(s, led)
-            _count_call(s, led)
+            for _ in range(2):
+                _check_calls(s, led)
+                _record_call(led)
             with self.assertRaises(ScriptError):
-                _count_call(s, led)
+                _check_calls(s, led)
+
+    def test_failed_model_call_uses_no_quota(self):
+        from unittest import mock
+        from studio import script
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(llm_base_url="https://x", llm_max_calls_per_day=2)
+            led = Ledger(Path(d) / "x.db")
+            with mock.patch.object(script, "_chat", side_effect=script.ScriptUnavailable("down")):
+                with self.assertRaises(script.ScriptUnavailable):
+                    script.generate(s, "tech", [], ledger=led)
+            self.assertEqual(led.day_units("llm", __import__("datetime").datetime.utcnow().strftime("%Y-%m-%d")), 0)
 
     def test_ledger_backup(self):
         with tempfile.TemporaryDirectory() as d:
@@ -604,6 +616,45 @@ class RobustnessTests(unittest.TestCase):
         with mock.patch("requests.post", return_value=R(503)), mock.patch("time.sleep"):
             with self.assertRaises(script.ScriptError):
                 script._chat(s, "sys", "user")
+
+    def test_read_timeout_is_not_resent(self):
+        from unittest import mock
+        import requests
+        from studio import script
+        s = _settings(llm_base_url="https://x", llm_api_key="k")
+        with mock.patch("requests.post", side_effect=requests.exceptions.ReadTimeout()) as post, \
+                mock.patch("time.sleep"):
+            with self.assertRaises(script.ScriptUnavailable):
+                script._chat(s, "sys", "user")
+        self.assertEqual(post.call_count, 1)
+
+    def test_invalid_model_address_fails_at_once(self):
+        from unittest import mock
+        from studio import script
+        s = _settings(llm_base_url="not a url", llm_api_key="k")
+        with mock.patch("time.sleep") as sleep:
+            with self.assertRaises(script.ScriptError):
+                script._chat(s, "sys", "user")
+        self.assertEqual(sleep.call_count, 1)  # only the initial zero wait
+
+    def test_model_outage_stops_the_day_after_one_try(self):
+        from unittest import mock
+        from studio import scheduler, script
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", llm_base_url="http://x", tts_provider="espeak")
+            with mock.patch.object(scheduler, "generate", side_effect=script.ScriptUnavailable("down")) as gen, \
+                    mock.patch.object(scheduler.trends, "notes", return_value=""):
+                out = scheduler.run_engine(s, Ledger(s.db_path), "tech")
+        self.assertEqual(gen.call_count, 1)
+        self.assertEqual(len(out["skipped"]), 1)
+
+    def test_fit_returns_a_copy(self):
+        import numpy as np
+        from studio import audio
+        x = np.ones(10, np.float32)
+        y = audio.fit(x, 5)
+        y[:] = 0
+        self.assertEqual(float(x.sum()), 10.0)
 
     def test_one_failed_script_does_not_stop_the_day(self):
         from unittest import mock

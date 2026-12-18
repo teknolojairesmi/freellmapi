@@ -117,7 +117,7 @@ def ambience(rng: np.random.Generator, dur: float, bpm: float = 100) -> np.ndarr
 def fit(x: np.ndarray, n: int) -> np.ndarray:
     """Pad with silence or cut so the array has exactly n samples."""
     if len(x) >= n:
-        return x[:n]
+        return x[:n].copy()
     return np.concatenate([x, np.zeros(n - len(x), dtype=x.dtype)])
 
 

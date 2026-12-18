@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from . import google_auth, pipeline, publisher, report, trends
 from .config import ENGINE_LABEL, Settings
 from .db import Ledger
-from .script import generate
+from .script import ScriptUnavailable, generate
 
 QUOTA = {"comedy": 0, "tech": 4}
 
@@ -53,6 +53,11 @@ def run_engine(settings: Settings, ledger: Ledger, engine: str) -> dict:
             script = generate(settings, engine, ledger.recent_topics(engine),
                               trends.notes(settings, ledger, engine), ledger=ledger)
             vid = pipeline.register(settings, ledger, script)
+        except ScriptUnavailable as exc:
+            # The model service is down: do not hammer it for the remaining slots.
+            ledger.log("error", f"{engine} script model unavailable, stopping today's production: {exc}")
+            out["skipped"].append(str(exc)[:300])
+            break
         except Exception as exc:  # noqa: BLE001 - one failed script must not stop the day
             ledger.log("error", f"{engine} script failed: {exc}")
             out["skipped"].append(str(exc)[:300])
