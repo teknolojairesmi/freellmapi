@@ -82,15 +82,22 @@ def youtube_token(settings: Settings) -> str:
     return _check(settings, r, "YouTube token")["access_token"]
 
 
-def youtube_upload(settings: Settings, path: Path, cap: dict[str, Any], description: str, when: str) -> dict:
-    """Upload as private and let YouTube publish it at `when` (publishAt)."""
+def youtube_upload(settings: Settings, path: Path, cap: dict[str, Any], description: str,
+                   when: str | None) -> dict:
+    """Upload as private and let YouTube publish it at `when` (publishAt).
+
+    With `when=None` the video stays private for good (test uploads): no
+    publishAt is sent, so YouTube never makes it public on its own.
+    """
     token = youtube_token(settings)
     title = (cap.get("title") or "").strip()[:100] or "Teknoloji"
+    status = {"privacyStatus": "private", "selfDeclaredMadeForKids": False, "containsSyntheticMedia": True}
+    if when:
+        status["publishAt"] = _utc(settings, when)
     meta = {
         "snippet": {"title": title, "description": description[:4900], "tags": cap.get("tags", [])[:15],
                     "categoryId": "28", "defaultLanguage": "tr", "defaultAudioLanguage": "tr"},
-        "status": {"privacyStatus": "private", "publishAt": _utc(settings, when),
-                   "selfDeclaredMadeForKids": False, "containsSyntheticMedia": True},
+        "status": status,
     }
     size = path.stat().st_size
     r = requests.post(YT_UPLOAD, params={"uploadType": "resumable", "part": "snippet,status"}, json=meta,
@@ -109,7 +116,20 @@ def youtube_upload(settings: Settings, path: Path, cap: dict[str, Any], descript
     if up.status_code >= 300:
         raise UncertainError(_scrub(settings, f"YouTube upload: HTTP {up.status_code} {up.text}"))
     vid = up.json()["id"]
-    return {"id": vid, "status": "scheduled", "link": f"https://youtube.com/shorts/{vid}"}
+    return {"id": vid, "status": "scheduled" if when else "private", "link": f"https://youtube.com/shorts/{vid}"}
+
+
+def youtube_privacy(settings: Settings, video_id: str) -> dict:
+    """Read-only: the video's privacy, upload state and scheduled publish time."""
+    token = youtube_token(settings)
+    r = requests.get(YT_VIDEOS, params={"part": "status", "id": video_id}, timeout=30,
+                     headers={"Authorization": f"Bearer {token}"})
+    items = _check(settings, r, "YouTube status").get("items", [])
+    if not items:
+        return {}
+    st = items[0]["status"]
+    return {"privacy": st.get("privacyStatus"), "upload": st.get("uploadStatus"),
+            "publish_at": st.get("publishAt")}
 
 
 def youtube_status(settings: Settings, video_id: str) -> str:

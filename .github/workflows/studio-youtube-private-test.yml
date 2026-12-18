@@ -1,0 +1,104 @@
+name: Studio YouTube private test upload
+
+# Renders one Motor B test video (free Google TTS) and uploads it to YouTube
+# as PRIVATE with no publish time, then reads its privacy back.
+# - Triggered only by adding/changing a script under studio/youtube-tests/.
+# - Nothing is ever made public: the upload has privacyStatus=private and no
+#   publishAt, and the run fails loudly if YouTube reports anything else.
+# - Instagram and TikTok are not touched. Auto-publish stays off.
+# - If the YouTube secrets are missing, the video is still rendered and
+#   archived for review, and the upload step is skipped with a clear notice.
+on:
+  push:
+    paths:
+      - "studio/youtube-tests/*.json"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: studio-youtube-private-test
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: studio
+    env:
+      STUDIO_DATA_DIR: /tmp/studio-yt-test
+      STUDIO_ENGINE: B
+      STUDIO_TIMEZONE: Europe/Istanbul
+      STUDIO_PAID_GENERATION: "false"
+      STUDIO_AUTO_PUBLISH: "false"
+      STUDIO_PUBLISHER: direct
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ffmpeg and fonts
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg fonts-inter fonts-dejavu-core
+
+      - name: Install studio
+        run: pip install -q -r requirements.txt
+
+      - name: Render the test video (Google TTS, free tier only)
+        env:
+          GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
+          STUDIO_TTS_PROVIDER: google
+          STUDIO_TTS_ENABLED: "true"
+          STUDIO_TTS_FREE_ONLY: "true"
+          STUDIO_DRY_RUN: "1"
+          GOOGLE_TTS_VOICE: ${{ vars.GOOGLE_TTS_VOICE || 'tr-TR-Wavenet-E' }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] \
+             && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then base="$BEFORE"; else base="HEAD~1"; fi
+          f=$(git diff --name-only --diff-filter=AM "$base" HEAD -- youtube-tests/ | sed 's#^studio/##' | tail -1)
+          if [ -z "$f" ]; then echo "No new test script in this push"; exit 1; fi
+          python -m studio test-render "$f"
+
+      - name: Check 9:16 format (1080x1920)
+        run: |
+          mp4=$(ls -t /tmp/studio-yt-test/videos/*/final.mp4 2>/dev/null | head -1)
+          [ -z "$mp4" ] && mp4=$(find /tmp/studio-yt-test -name final.mp4 | head -1)
+          info=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height,codec_name,r_frame_rate -show_entries format=duration -of default=nw=1 "$mp4")
+          echo "$info"
+          w=$(echo "$info" | sed -n 's/^width=//p'); h=$(echo "$info" | sed -n 's/^height=//p')
+          if [ "$w" = "1080" ] && [ "$h" = "1920" ]; then
+            echo "::notice title=Format::OK - ${w}x${h} (9:16)"
+          else
+            echo "::error title=Format::${w}x${h} is not 1080x1920"; exit 1
+          fi
+
+      - name: Upload to YouTube as PRIVATE (never public)
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: |
+          set +e
+          out=$(python -m studio youtube-private-test 2>&1); code=$?
+          echo "$out"
+          one=$(echo "$out" | tr '\n' ' ' | cut -c1-900)
+          if [ $code -eq 3 ]; then echo "::warning title=YouTube::$one"; exit 0; fi
+          if [ $code -ne 0 ]; then echo "::error title=YouTube::$one"; exit 1; fi
+          echo "::notice title=YouTube::$one"
+
+      - name: Archive the test video for review (not published)
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STUDIO_MEDIA_RELEASE_TAG: studio-tests
+        run: |
+          python -m studio archive || true
+          python -m studio run-log || true
+          python -m studio report >> "$GITHUB_STEP_SUMMARY" || true

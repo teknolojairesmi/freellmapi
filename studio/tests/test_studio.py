@@ -684,5 +684,72 @@ class RobustnessTests(unittest.TestCase):
         self.assertEqual(len(out["skipped"]), 4)
 
 
+class YouTubePrivateTestUploadTests(unittest.TestCase):
+    """The test upload must stay private forever: no publishAt is sent."""
+
+    def _run_upload(self, when):
+        from studio import platforms
+        sent = {}
+
+        class Resp:
+            def __init__(self, code=200, body=None, headers=None):
+                self.status_code, self._body, self.headers, self.text = code, body or {}, headers or {}, ""
+
+            def json(self):
+                return self._body
+
+        def fake_post(url, **kw):
+            if "token" in url:
+                return Resp(body={"access_token": "x"})
+            sent["meta"] = kw["json"]
+            return Resp(headers={"Location": "https://upload.example/session"})
+
+        def fake_put(url, **kw):
+            return Resp(body={"id": "abc123"})
+
+        saved = (platforms.requests.post, platforms.requests.put)
+        platforms.requests.post, platforms.requests.put = fake_post, fake_put
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                f = Path(d) / "v.mp4"
+                f.write_bytes(b"0" * 10)
+                s = _settings(youtube_client_id="i", youtube_client_secret="s", youtube_refresh_token="r")
+                out = platforms.youtube_upload(s, f, {"title": "t"}, "desc", when)
+        finally:
+            platforms.requests.post, platforms.requests.put = saved
+        return out, sent["meta"]["status"]
+
+    def test_test_upload_is_private_without_publish_time(self):
+        out, status = self._run_upload(None)
+        self.assertEqual(status["privacyStatus"], "private")
+        self.assertNotIn("publishAt", status)
+        self.assertEqual(out["status"], "private")
+
+    def test_scheduled_upload_keeps_publish_time(self):
+        out, status = self._run_upload("2026-12-19T12:00")
+        self.assertEqual(status["privacyStatus"], "private")
+        self.assertEqual(status["publishAt"], "2026-12-19T09:00:00Z")
+        self.assertEqual(out["status"], "scheduled")
+
+    def test_command_refuses_without_youtube_secrets(self):
+        import os
+        from studio.__main__ import main
+        keys = ("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN")
+        saved = {k: os.environ.pop(k, None) for k in keys}
+        old_dir = os.environ.get("STUDIO_DATA_DIR")
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                os.environ["STUDIO_DATA_DIR"] = d
+                self.assertEqual(main(["youtube-private-test"]), 3)
+        finally:
+            for k, v in saved.items():
+                if v is not None:
+                    os.environ[k] = v
+            if old_dir is None:
+                os.environ.pop("STUDIO_DATA_DIR", None)
+            else:
+                os.environ["STUDIO_DATA_DIR"] = old_dir
+
+
 if __name__ == "__main__":
     unittest.main()

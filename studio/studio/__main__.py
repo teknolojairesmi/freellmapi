@@ -80,6 +80,31 @@ def main(argv: list[str]) -> int:
         print(vid)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0 if res.get("ok") else 1
+    elif cmd == "youtube-private-test":
+        # Uploads the newest finished test video to YouTube as PRIVATE, with no
+        # publish time, and reads the privacy back. Never makes anything public.
+        from . import platforms
+        from .script import render_caption
+        if not platforms.configured(s, "youtube"):
+            print("EKSİK - YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET / YOUTUBE_REFRESH_TOKEN boş; yükleme yapılmadı")
+            return 3
+        done = [v for v in ledger.videos() if v["video_path"] and Path(v["video_path"]).exists()
+                and v["status"] == "qc_passed"]
+        if not done:
+            print("Kalite kontrolünden geçmiş test videosu yok; yükleme yapılmadı")
+            return 1
+        v = done[-1]
+        cap = json.loads(v["script_json"])["captions"]["youtube"]
+        cap = {**cap, "title": f"[TEST] {cap.get('title', '')}"[:100]}
+        out = platforms.youtube_upload(s, Path(v["video_path"]), cap, render_caption("youtube", cap), None)
+        st = platforms.youtube_privacy(s, out["id"])
+        ledger.log("info", f"YouTube gizli test yüklemesi: {out['id']} durum={st}", v["id"])
+        print(json.dumps({"video": v["id"], "youtube_id": out["id"], "link": out["link"], **st},
+                         ensure_ascii=False, indent=2))
+        if st.get("privacy") != "private" or st.get("publish_at"):
+            print("UYARI - video gizli değil veya yayın zamanı var; hemen kontrol edin")
+            return 4
+        return 0
     elif cmd == "produce":
         print(json.dumps(pipeline.produce(s, ledger, args[0]), ensure_ascii=False, indent=2))
     elif cmd == "daily":
