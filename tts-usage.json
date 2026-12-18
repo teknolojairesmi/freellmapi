@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 3088,
+  "chars": 4753,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -12,6 +12,12 @@
     "at": "2026-12-18T18:17:13+00:00",
     "chars": 1635,
     "source": "tech:20261218-tech-01-kulagin-arkasina-takilan-yapay-z",
+    "run": "50358494215"
+   },
+   {
+    "at": "2026-12-18T18:19:16+00:00",
+    "chars": 1665,
+    "source": "tech:20261218-tech-02-elektrikli-araclara-benzinli-mot",
     "run": "50358494215"
    }
   ]
