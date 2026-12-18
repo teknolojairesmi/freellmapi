@@ -1,0 +1,80 @@
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from studio.db import Ledger  # noqa: E402
+from studio.metricool import build_payload, parse_post  # noqa: E402
+from studio.script import render_caption, topic_key, validate  # noqa: E402
+from studio.tts import split_chunks, _ssml_for_chunks  # noqa: E402
+
+EXAMPLE = json.loads((Path(__file__).resolve().parent.parent / "examples" / "tech_npu.json").read_text())
+
+
+class ScriptTests(unittest.TestCase):
+    def test_example_is_valid(self):
+        self.assertEqual(validate(EXAMPLE, "tech"), [])
+
+    def test_instagram_needs_five_hashtags(self):
+        bad = json.loads(json.dumps(EXAMPLE))
+        bad["captions"]["instagram"]["hashtags"] = ["#a", "#b"]
+        self.assertTrue(any("5 hashtags" in p for p in validate(bad, "tech")))
+
+    def test_same_caption_everywhere_is_rejected(self):
+        bad = json.loads(json.dumps(EXAMPLE))
+        same = "Aynı metin"
+        bad["captions"]["youtube"]["description"] = same
+        bad["captions"]["instagram"]["caption"] = same
+        bad["captions"]["tiktok"]["caption"] = same
+        self.assertTrue(any("different" in p for p in validate(bad, "tech")))
+
+    def test_topic_key_ignores_order_and_turkish_letters(self):
+        self.assertEqual(topic_key("Yapay zekâ çipi NPU"), topic_key("NPU çipi yapay zeka"))
+
+
+class LedgerTests(unittest.TestCase):
+    def test_post_cannot_be_claimed_twice(self):
+        with tempfile.TemporaryDirectory() as d:
+            led = Ledger(Path(d) / "s.db")
+            led.add_video("v1", "tech", "t", "t", EXAMPLE)
+            self.assertTrue(led.claim_post("v1", "youtube", "x", "2026-12-19T09:30:00"))
+            self.assertFalse(led.claim_post("v1", "youtube", "x", "2026-12-19T09:30:00"))
+
+
+class TTSTests(unittest.TestCase):
+    def test_chunks_cover_all_words(self):
+        text = "Telefonunun içinde, sadece *yapay zekâ* için çalışan ayrı bir işlemci var... Adı: NPU."
+        chunks = split_chunks(text)
+        self.assertEqual(" ".join(chunks).split(), text.replace("*", "").split())
+        ssml, c2 = _ssml_for_chunks(text)
+        self.assertEqual(chunks, c2)
+        self.assertIn('<emphasis level="strong">yapay</emphasis>', ssml)
+        self.assertEqual(ssml.count("<mark"), len(chunks) + 1)
+
+
+class MetricoolTests(unittest.TestCase):
+    def test_payload_per_platform(self):
+        yt = build_payload("youtube", render_caption("youtube", EXAMPLE["captions"]["youtube"]),
+                           "https://x/v.mp4", "2026-12-19T09:30:00", "Europe/Istanbul", EXAMPLE, "tech",
+                           private_test=True)
+        self.assertEqual(yt["providers"], [{"network": "youtube"}])
+        self.assertEqual(yt["youtubeData"]["type"], "short")
+        self.assertEqual(yt["youtubeData"]["privacy"], "private")
+        ig = build_payload("instagram", "c", "u", "2026-12-19T09:30:00", "Europe/Istanbul", EXAMPLE, "tech")
+        self.assertEqual(ig["instagramData"]["type"], "REEL")
+        self.assertTrue(ig["autoPublish"])
+        tt = build_payload("tiktok", "c", "u", "2026-12-19T09:30:00", "Europe/Istanbul", EXAMPLE, "tech")
+        self.assertEqual(tt["tiktokData"]["privacyOption"], "PUBLIC_TO_EVERYONE")
+
+    def test_parse_post(self):
+        resp = {"data": {"id": 42, "providers": [{"network": "youtube", "status": "PUBLISHED",
+                                                   "publicUrl": "https://youtu.be/x"}]}}
+        self.assertEqual(parse_post(resp), {"id": "42", "status": "PUBLISHED", "link": "https://youtu.be/x",
+                                            "detail": None})
+
+
+if __name__ == "__main__":
+    unittest.main()

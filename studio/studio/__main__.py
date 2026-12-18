@@ -1,0 +1,84 @@
+"""Command line: python -m studio <command>
+
+  add <script.json>        register a hand-written script (dedupe + cost estimate)
+  generate <tech|comedy>   write a new script with the LLM and register it
+  produce <video_id>       voice, sound, render and QC one video
+  daily                    plan + produce today's quota (2 tech, 2 comedy)
+  archive                  upload finished videos to the permanent media release
+  approve <video_id>       mark a QC-passed video as approved by the user
+  publish [video_id]       upload + schedule approved videos on Metricool
+  sync                     refresh publish status/links from Metricool
+  report [YYYYMMDD]        daily production & publishing report
+  estimate <script.json>   cost estimate without producing
+  brands                   list Metricool brands (to find blogId)
+  enable-auto / disable-auto   switch automatic publishing mode
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+from . import costs, pipeline, report
+from .config import load
+from .db import Ledger
+from .script import load_script
+
+
+def main(argv: list[str]) -> int:
+    if not argv or argv[0] in {"-h", "--help", "help"}:
+        print(__doc__)
+        return 0
+    s = load()
+    ledger = Ledger(s.db_path)
+    cmd, args = argv[0], argv[1:]
+
+    if cmd == "add":
+        script = load_script(Path(args[0]))
+        vid = pipeline.register(s, ledger, script)
+        print(vid)
+    elif cmd == "estimate":
+        print(json.dumps(costs.estimate(s, ledger, load_script(Path(args[0]))), ensure_ascii=False, indent=2))
+    elif cmd == "generate":
+        from .script import generate
+        engine = args[0]
+        from .trends import notes
+        script = generate(s, engine, ledger.recent_topics(engine), notes(s, ledger, engine))
+        print(pipeline.register(s, ledger, script))
+    elif cmd == "produce":
+        print(json.dumps(pipeline.produce(s, ledger, args[0]), ensure_ascii=False, indent=2))
+    elif cmd == "daily":
+        from .scheduler import run_daily
+        print(json.dumps(run_daily(s, ledger), ensure_ascii=False, indent=2))
+    elif cmd == "archive":
+        from .storage import archive_all
+        print(json.dumps(archive_all(s, ledger), ensure_ascii=False, indent=2))
+    elif cmd == "approve":
+        from .publisher import approve
+        approve(ledger, args[0], args[1] if len(args) > 1 else "user")
+        print("approved", args[0])
+    elif cmd == "publish":
+        from .publisher import publish_ready
+        print(json.dumps(publish_ready(s, ledger, args[0] if args else None), ensure_ascii=False, indent=2))
+    elif cmd == "sync":
+        from .publisher import sync_status
+        print(json.dumps(sync_status(s, ledger), ensure_ascii=False, indent=2))
+    elif cmd == "brands":
+        from .metricool import Metricool
+        print(json.dumps(Metricool.from_settings(s).brands(), ensure_ascii=False, indent=2))
+    elif cmd == "report":
+        print(report.daily(s, ledger, args[0] if args else None))
+    elif cmd == "enable-auto":
+        ledger.set_setting("auto_publish_approved_by_user", "yes")
+        print("auto-publish enabled (also requires STUDIO_AUTO_PUBLISH=true)")
+    elif cmd == "disable-auto":
+        ledger.set_setting("auto_publish_approved_by_user", "no")
+        print("auto-publish disabled")
+    else:
+        print(f"unknown command {cmd}\n{__doc__}")
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

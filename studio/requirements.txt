@@ -1,0 +1,4 @@
+# Studio runtime (Python 3.11+). ffmpeg must be installed on the system.
+numpy>=1.26
+Pillow>=10.0
+requests>=2.31

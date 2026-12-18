@@ -1,0 +1,144 @@
+"""Approval gate, slot planning, Metricool scheduling and status sync.
+
+Safety rules enforced here:
+- A video is only sent if the user approved it, or if automatic mode was
+  switched on by the user (ledger flag) AND STUDIO_AUTO_PUBLISH=true.
+- (video, platform) is claimed in the ledger before calling Metricool, so a
+  retry or a second run can never publish the same video twice.
+- Failures are recorded and reported; videos are never deleted.
+"""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from . import storage
+from .config import Settings
+from .db import Ledger
+from .metricool import Metricool, MetricoolError, build_payload, parse_post
+from .script import PLATFORMS, render_caption
+
+# Local publishing slots (Europe/Istanbul by default): morning, lunch, evening, night.
+SLOTS = ["09:30", "13:00", "18:30", "21:30"]
+MIN_LEAD = timedelta(minutes=20)
+
+
+def approve(ledger: Ledger, video_id: str, who: str) -> None:
+    v = ledger.get_video(video_id)
+    if not v:
+        raise ValueError(f"unknown video {video_id}")
+    if v["status"] != "qc_passed":
+        raise ValueError(f"video is '{v['status']}', only qc_passed videos can be approved")
+    ledger.update_video(video_id, status="approved", approved_by=who,
+                        approved_at=datetime.utcnow().replace(microsecond=0).isoformat())
+    ledger.log("info", f"approved by {who}", video_id)
+
+
+def auto_mode(settings: Settings, ledger: Ledger) -> bool:
+    return settings.auto_publish and ledger.get_setting("auto_publish_approved_by_user") == "yes"
+
+
+def next_slot(settings: Settings, ledger: Ledger) -> str:
+    tz = ZoneInfo(settings.timezone)
+    now = datetime.now(tz)
+    taken = {r["scheduled_for"] for r in ledger.posts() if r["scheduled_for"]}
+    for day in range(0, 14):
+        d = (now + timedelta(days=day)).date()
+        for hm in SLOTS:
+            h, m = map(int, hm.split(":"))
+            dt = datetime(d.year, d.month, d.day, h, m, tzinfo=tz)
+            key = dt.strftime("%Y-%m-%dT%H:%M:%S")
+            if dt - now >= MIN_LEAD and key not in taken:
+                return key
+    raise RuntimeError("no free slot in the next 14 days")
+
+
+def publish_video(settings: Settings, ledger: Ledger, video_id: str, private_test: bool = False,
+                  when: str | None = None) -> dict:
+    v = ledger.get_video(video_id)
+    script = json.loads(v["script_json"])
+    result: dict = {"video_id": video_id, "platforms": {}}
+
+    if settings.dry_run and not v["public_url"]:
+        url = f"https://example.invalid/dry-run/{video_id}.mp4"  # nothing uploaded in a dry run
+    elif not v["public_url"]:
+        url = storage.publish_file(settings, Path(v["video_path"]), f"{video_id}.mp4")
+        ledger.update_video(video_id, public_url=url)
+        ledger.log("info", "uploaded for Metricool", video_id, {"url": url})
+    else:
+        url = v["public_url"]
+
+    when = when or next_slot(settings, ledger)
+    client = None if settings.dry_run else Metricool.from_settings(settings)
+    ok_all = True
+    for platform in PLATFORMS:
+        caption = render_caption(platform, script["captions"][platform])
+        existing = ledger.get_post(video_id, platform)
+        if existing and existing["status"] in ("scheduled", "published", "pending"):
+            result["platforms"][platform] = f"skipped (already {existing['status']})"
+            continue
+        if existing:  # previous error or dry run: reuse the same row, never a new one
+            ledger.update_post(video_id, platform, status="pending", scheduled_for=when)
+        elif not ledger.claim_post(video_id, platform, caption, when):
+            result["platforms"][platform] = "skipped (duplicate)"
+            continue
+        payload = build_payload(platform, caption, url, when, settings.timezone, script, v["engine"], private_test)
+        attempts = (existing["attempts"] if existing else 0) + 1
+        if settings.dry_run:
+            ledger.update_post(video_id, platform, status="dry_run", attempts=attempts,
+                               detailed_status=json.dumps(payload, ensure_ascii=False)[:4000])
+            result["platforms"][platform] = "dry_run"
+            continue
+        try:
+            resp = client.schedule(payload)
+            info = parse_post(resp)
+            ledger.update_post(video_id, platform, status="scheduled", metricool_post_id=info["id"],
+                               detailed_status=info["status"], attempts=attempts, last_error=None)
+            result["platforms"][platform] = f"scheduled {when} (id {info['id']})"
+        except MetricoolError as exc:
+            ok_all = False
+            ledger.update_post(video_id, platform, status="error", attempts=attempts, last_error=str(exc)[:1000])
+            ledger.log("error", f"{platform} scheduling failed: {exc}", video_id)
+            result["platforms"][platform] = f"ERROR: {exc}"
+    if ok_all and not settings.dry_run:
+        ledger.update_video(video_id, status="scheduled")
+    return result
+
+
+def publish_ready(settings: Settings, ledger: Ledger, video_id: str | None = None,
+                  private_test: bool = False) -> list[dict]:
+    if video_id:
+        v = ledger.get_video(video_id)
+        if v["status"] not in ("approved", "scheduled") and not (auto_mode(settings, ledger) and v["status"] == "qc_passed"):
+            raise ValueError(f"{video_id} is '{v['status']}'; it needs user approval first")
+        return [publish_video(settings, ledger, video_id, private_test)]
+    todo = list(ledger.videos("approved"))
+    if auto_mode(settings, ledger):
+        todo += list(ledger.videos("qc_passed"))
+    return [publish_video(settings, ledger, v["id"], private_test) for v in todo]
+
+
+def sync_status(settings: Settings, ledger: Ledger) -> list[dict]:
+    client = Metricool.from_settings(settings)
+    out = []
+    for p in ledger.posts("scheduled"):
+        if not p["metricool_post_id"]:
+            continue
+        try:
+            info = parse_post(client.get_post(p["metricool_post_id"]))
+        except MetricoolError as exc:
+            ledger.log("warn", f"status check failed: {exc}", p["video_id"])
+            continue
+        status = {"PUBLISHED": "published", "ERROR": "error"}.get(info["status"] or "", "scheduled")
+        ledger.update_post(p["video_id"], p["platform"], status=status, detailed_status=info["detail"] or info["status"],
+                           public_link=info["link"])
+        if status == "error":
+            ledger.log("error", f"{p['platform']} publish failed: {info['detail']}", p["video_id"])
+        out.append({"video_id": p["video_id"], "platform": p["platform"], "status": status, "link": info["link"]})
+    for v in ledger.videos("scheduled"):
+        rows = [ledger.get_post(v["id"], pl) for pl in PLATFORMS]
+        if all(r and r["status"] == "published" for r in rows):
+            ledger.update_video(v["id"], status="published")
+    return out

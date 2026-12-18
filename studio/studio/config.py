@@ -1,0 +1,77 @@
+"""All settings come from environment variables so secrets never live in the repo."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+STUDIO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _env(name: str, default: str | None = None) -> str | None:
+    value = os.environ.get(name)
+    return value if value not in (None, "") else default
+
+
+def _flag(name: str, default: bool = False) -> bool:
+    value = _env(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on", "evet"}
+
+
+@dataclass
+class Settings:
+    data_dir: Path = field(default_factory=lambda: Path(_env("STUDIO_DATA_DIR", str(STUDIO_ROOT / "data"))))
+    timezone: str = field(default_factory=lambda: _env("STUDIO_TIMEZONE", "Europe/Istanbul"))
+
+    # Script writing goes through any OpenAI-compatible endpoint, by default the
+    # freellmapi gateway that lives in this repository.
+    llm_base_url: str | None = field(default_factory=lambda: _env("STUDIO_LLM_BASE_URL"))
+    llm_api_key: str | None = field(default_factory=lambda: _env("STUDIO_LLM_API_KEY"))
+    llm_model: str = field(default_factory=lambda: _env("STUDIO_LLM_MODEL", "auto"))
+
+    # Voice. "google" is the production voice; "gateway" uses freellmapi's
+    # /v1/audio/speech; "espeak" is an offline robotic voice for pipeline tests only.
+    tts_provider: str = field(default_factory=lambda: _env("STUDIO_TTS_PROVIDER", "google"))
+    google_tts_api_key: str | None = field(default_factory=lambda: _env("GOOGLE_TTS_API_KEY"))
+    google_tts_voice: str = field(default_factory=lambda: _env("GOOGLE_TTS_VOICE", "tr-TR-Wavenet-E"))
+    google_tts_rate: float = field(default_factory=lambda: float(_env("GOOGLE_TTS_SPEAKING_RATE", "1.08")))
+    # USD per character after the free tier (WaveNet: 4M free chars/month, then $4 / 1M).
+    google_tts_usd_per_char: float = field(default_factory=lambda: float(_env("GOOGLE_TTS_USD_PER_CHAR", "0.000004")))
+    google_tts_free_chars_month: int = field(default_factory=lambda: int(_env("GOOGLE_TTS_FREE_CHARS", "4000000")))
+
+    # Runway (3D comedy engine).
+    runway_api_key: str | None = field(default_factory=lambda: _env("RUNWAYML_API_SECRET"))
+    runway_model: str = field(default_factory=lambda: _env("RUNWAY_MODEL", "gen4_turbo"))
+    runway_credits_per_second: float = field(default_factory=lambda: float(_env("RUNWAY_CREDITS_PER_SECOND", "5")))
+    runway_daily_credit_cap: int = field(default_factory=lambda: int(_env("RUNWAY_DAILY_CREDIT_CAP", "0")))
+
+    # Metricool.
+    metricool_token: str | None = field(default_factory=lambda: _env("METRICOOL_USER_TOKEN"))
+    metricool_user_id: str | None = field(default_factory=lambda: _env("METRICOOL_USER_ID"))
+    metricool_blog_id: str | None = field(default_factory=lambda: _env("METRICOOL_BLOG_ID"))
+
+    # Hosting for the public video URL Metricool downloads from.
+    github_token: str | None = field(default_factory=lambda: _env("GITHUB_TOKEN") or _env("GH_TOKEN"))
+    github_repo: str | None = field(default_factory=lambda: _env("GITHUB_REPOSITORY", "teknolojairesmi/freellmapi"))
+    media_release_tag: str = field(default_factory=lambda: _env("STUDIO_MEDIA_RELEASE_TAG", "studio-media"))
+
+    # Safety switches. Auto-publish stays off until the user explicitly approves it.
+    auto_publish: bool = field(default_factory=lambda: _flag("STUDIO_AUTO_PUBLISH", False))
+    dry_run: bool = field(default_factory=lambda: _flag("STUDIO_DRY_RUN", False))
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "studio.db"
+
+    @property
+    def output_dir(self) -> Path:
+        return self.data_dir / "videos"
+
+
+def load() -> Settings:
+    s = Settings()
+    s.data_dir.mkdir(parents=True, exist_ok=True)
+    s.output_dir.mkdir(parents=True, exist_ok=True)
+    return s

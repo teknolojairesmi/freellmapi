@@ -1,0 +1,192 @@
+"""Production pipeline: script -> voice -> sound design -> render -> QC -> delivery pack."""
+from __future__ import annotations
+
+import json
+import traceback
+import zlib
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import numpy as np
+
+from . import audio, costs, qc, subtitles, tts
+from .config import Settings
+from .db import Ledger
+from .render_tech import ACCENTS, Segment, TechRenderer, Timeline
+from .script import PLATFORMS, render_caption, slugify, topic_key, validate
+
+LEAD_IN = 0.3
+SCENE_TAIL = 0.35
+CTA_LEN = 2.8
+HOOK_LEN = 1.9
+
+
+def new_video_id(settings: Settings, ledger: Ledger, engine: str, topic: str) -> str:
+    day = datetime.now(ZoneInfo(settings.timezone)).strftime("%Y%m%d")
+    n = 1 + sum(1 for v in ledger.videos_created_on(day) if v["engine"] == engine)
+    return f"{day}-{engine}-{n:02d}-{slugify(topic, 32)}"
+
+
+def register(settings: Settings, ledger: Ledger, script: dict) -> str:
+    engine = script["engine"]
+    problems = validate(script, engine)
+    if problems:
+        raise ValueError("script invalid: " + "; ".join(problems))
+    key = topic_key(script["topic"])
+    if ledger.topic_used(engine, key):
+        raise ValueError(f"topic already produced: {script['topic']}")
+    vid = new_video_id(settings, ledger, engine, script["topic"])
+    ledger.add_video(vid, engine, script["topic"], key, script)
+    est = costs.estimate(settings, ledger, script)
+    ledger.add_cost(est["service"], est["units"], est["unit"], est["usd"], video_id=vid, estimated=True)
+    ledger.log("info", "registered", vid, {"estimate": est})
+    return vid
+
+
+def video_dir(settings: Settings, video_id: str) -> Path:
+    d = settings.output_dir / video_id[:8] / video_id
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def produce_tech(settings: Settings, ledger: Ledger, video_id: str) -> dict:
+    row = ledger.get_video(video_id)
+    script = json.loads(row["script_json"])
+    out = video_dir(settings, video_id)
+    (out / "script.json").write_text(json.dumps(script, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    voice_engine = tts.provider(settings)
+    seed = zlib.crc32(video_id.encode())
+    rng = np.random.default_rng(seed)
+
+    # 1) Voice per scene and timeline.
+    t = LEAD_IN
+    segs: list[Segment] = []
+    voice_parts: list[tuple[float, np.ndarray]] = []
+    all_chunks: list[tts.Chunk] = []
+    billed = 0
+    accents = list(ACCENTS)
+    for i, sc in enumerate(script["scenes"]):
+        sv = voice_engine.scene(sc["narration"])
+        billed += sv.characters
+        start = t
+        voice_parts.append((start, sv.audio))
+        for c in sv.chunks:
+            all_chunks.append(tts.Chunk(c.text, start + c.start, start + c.end))
+        t = start + sv.duration + SCENE_TAIL
+        accent = ACCENTS.get(sc.get("accent", ""), ACCENTS[accents[i % len(accents)]])
+        segs.append(Segment(start if i else 0.0, t, sc["onscreen"], accent,
+                            Path(out / sc["image"]) if sc.get("image") else None, i))
+    cta_start = t
+    duration = cta_start + CTA_LEN
+    if duration < 30.5:  # keep within the 30-60 s window by holding the end card longer
+        duration = 30.5
+    segs[-1].end = duration
+
+    if settings.tts_provider == "google":
+        usd = costs.tts_usd(settings, ledger, billed)
+        ledger.add_cost("google_tts", billed, "chars", usd, video_id=video_id)
+
+    # 2) Subtitles (mandatory for tech).
+    subtitles.write_srt(out / "subtitles.srt", all_chunks)
+    subtitles.write_ass(out / "subtitles.ass", all_chunks)
+
+    # 3) Sound design.
+    n = int(duration * audio.SR) + audio.SR
+    voice = np.zeros(n, dtype=np.float32)
+    for start, a in voice_parts:
+        audio.place(voice, a, start)
+    bed = audio.ambience(rng, n / audio.SR)
+    bed = audio.duck(bed, voice, 0.55)
+    sfx = np.zeros(n, dtype=np.float32)
+    audio.place(sfx, audio.impact(), 0.0, 0.9)
+    audio.place(sfx, audio.riser(1.2), HOOK_LEN - 1.2, 0.6)
+    beats = [s.start for s in segs[1:]] + [HOOK_LEN, cta_start]
+    for b in beats:
+        audio.place(sfx, audio.whoosh(rng), b - 0.3, 0.8)
+        audio.place(sfx, audio.glitch(rng), b, 0.6)
+    audio.place(sfx, audio.impact(0.6), cta_start, 0.5)
+    for s in segs:
+        for k in range(len(s.onscreen.split())):
+            audio.place(sfx, audio.tick(1400 + 120 * k), max(s.start, HOOK_LEN) + k * 0.09, 0.35)
+    mix = voice * 1.0 + bed * 0.55 + sfx * 0.7
+    audio.write_wav(out / "voice.wav", voice)
+    audio.write_wav(out / "mix_raw.wav", mix)
+    audio.loudnorm_file(out / "mix_raw.wav", out / "mix.wav")
+    (out / "mix_raw.wav").unlink(missing_ok=True)
+
+    # 4) Render.
+    tl = Timeline(duration=duration, segments=segs, hook=script["hook"], hook_end=HOOK_LEN,
+                  cta=script["cta"], cta_start=cta_start, seed=seed % 1000,
+                  beats=sorted(set([s.start for s in segs[1:]] + [cta_start])))
+    r = TechRenderer(tl)
+    r.render(out / "final.mp4", out / "mix.wav", out / "subtitles.ass")
+    r.cover(out / "cover.jpg", script["titles"][0])
+
+    # 5) QC.
+    report = qc.check(out / "final.mp4", need_subs=True, subtitle_path=out / "subtitles.srt")
+    status = "qc_passed" if report["ok"] else "qc_failed"
+    ledger.update_video(video_id, status=status, video_path=str(out / "final.mp4"),
+                        cover_path=str(out / "cover.jpg"), subtitle_path=str(out / "subtitles.srt"),
+                        duration_s=report["duration"], qc_report=json.dumps(report, ensure_ascii=False))
+    ledger.log("info" if report["ok"] else "warn", f"rendered ({status})", video_id, report)
+    write_delivery(out, video_id, script, report)
+    return report
+
+
+def produce(settings: Settings, ledger: Ledger, video_id: str, retries: int = 2) -> dict:
+    row = ledger.get_video(video_id)
+    engine = row["engine"]
+    last_err = ""
+    for attempt in range(1, retries + 2):
+        try:
+            if engine == "tech":
+                return produce_tech(settings, ledger, video_id)
+            from .comedy import produce_comedy
+            return produce_comedy(settings, ledger, video_id)
+        except Exception as exc:  # noqa: BLE001 - we log and retry everything
+            last_err = f"{type(exc).__name__}: {exc}"
+            ledger.log("error", f"production attempt {attempt} failed: {last_err}", video_id,
+                       {"trace": traceback.format_exc()[-2000:]})
+    ledger.update_video(video_id, status="failed")
+    return {"ok": False, "problems": [last_err]}
+
+
+def write_delivery(out: Path, video_id: str, script: dict, report: dict) -> None:
+    """The 13-item delivery pack, as a readable Markdown file next to the video."""
+    caps = script["captions"]
+    lines = [f"# {video_id}", "",
+             f"**1. Video fikri:** {script['idea']}", "",
+             "**2. Başlık alternatifleri:**", *[f"- {t}" for t in script["titles"]], "",
+             f"**3. Thumbnail fikri:** {script['thumbnail_idea']}", "",
+             "**4. Sahne sahne senaryo:**"]
+    for i, sc in enumerate(script["scenes"], 1):
+        if script["engine"] == "tech":
+            lines.append(f"{i}. **{sc['onscreen']}**: {sc['narration']}")
+        else:
+            lines.append(f"{i}. ({sc.get('duration', 5)} sn, {sc.get('camera', '')}) {sc['action']} "
+                         f"| Mimik: {sc.get('expression', '')} | Replik: {sc.get('dialogue', '') or '-'} "
+                         f"| SFX: {sc.get('sfx', '')}")
+    lines += ["", "**5. Görsel üretim komutları:**", *[f"{i}. `{sc['visual_prompt']}`"
+                                                       for i, sc in enumerate(script["scenes"], 1)], ""]
+    if script["engine"] == "tech":
+        lines += ["**6. Seslendirme metni:**", " ".join(sc["narration"] for sc in script["scenes"]), ""]
+    else:
+        lines += ["**6. Seslendirme / replikler:**",
+                  " / ".join(sc.get("dialogue") or "-" for sc in script["scenes"]), ""]
+    lines += [f"**7. Ses tasarımı:** {script['sound_design']}", "",
+              "**8. Türkçe altyazı:** " + ("subtitles.srt (videoya gömülü)" if script["engine"] == "tech"
+                                           else "Yok (komedi motoru altyazısız)"), "",
+              f"**9. Final video:** final.mp4 ({report.get('duration', 0):.1f} sn, {report.get('size_mb')} MB, "
+              f"{report.get('lufs')} LUFS) — QC: {'GEÇTİ' if report.get('ok') else 'KALDI: ' + '; '.join(report.get('problems', []))}",
+              "",
+              f"**10. YouTube:** {caps['youtube']['title']}", "", render_caption("youtube", caps["youtube"]),
+              "", "Etiketler: " + ", ".join(caps["youtube"].get("tags", [])), "",
+              "**11. Instagram:**", "", render_caption("instagram", caps["instagram"]), "",
+              "**12. TikTok:**", "", render_caption("tiktok", caps["tiktok"]), "",
+              "**13. Yayın durumu:** henüz planlanmadı (onay bekliyor)"]
+    (out / "delivery.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+__all__ = ["register", "produce", "video_dir", "PLATFORMS"]
