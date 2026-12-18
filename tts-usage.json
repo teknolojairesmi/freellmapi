@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 26183,
+  "chars": 27581,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -90,6 +90,12 @@
     "at": "2026-12-18T19:14:22+00:00",
     "chars": 2370,
     "source": "tech:20261218-tech-03-yapay-zekanin-dogrulama-yuku-par",
+    "run": "50366264365"
+   },
+   {
+    "at": "2026-12-18T19:17:54+00:00",
+    "chars": 1398,
+    "source": "tech:20261218-tech-04-nvidia-cip-satisini-birakip-kira",
     "run": "50366264365"
    }
   ]
