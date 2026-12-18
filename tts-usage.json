@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 18757,
+  "chars": 20384,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -66,6 +66,12 @@
     "at": "2026-12-18T18:53:14+00:00",
     "chars": 1808,
     "source": "tech:20261218-tech-03-yapay-zekada-dogrulama-paradoksu",
+    "run": "50364034472"
+   },
+   {
+    "at": "2026-12-18T18:55:45+00:00",
+    "chars": 1627,
+    "source": "tech:20261218-tech-04-nvidia-cip-kiralama-modeli",
     "run": "50364034472"
    }
   ]
