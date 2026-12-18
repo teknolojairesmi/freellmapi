@@ -574,3 +574,50 @@ class FreeTierGuardTests(unittest.TestCase):
                 url = storage.publish_file(s, f, "v.mp4")
             self.assertEqual(url, "https://new")
             self.assertEqual(patched["name"], "v-eski-20261218T133952.mp4")
+
+
+class RobustnessTests(unittest.TestCase):
+    def test_audio_fit_matches_any_length(self):
+        import numpy as np
+        from studio import audio
+        rng = np.random.default_rng(1)
+        for n in (1744084, 1744083):  # the real failing length from the first main-branch run
+            self.assertEqual(len(audio.fit(audio.ambience(rng, n / audio.SR), n)), n)
+
+    def test_script_model_busy_is_retried(self):
+        from unittest import mock
+        from studio import script
+
+        class R:
+            def __init__(self, code):
+                self.status_code = code
+
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return {"choices": [{"message": {"content": "{}"}}]}
+        s = _settings(llm_base_url="https://x", llm_api_key="k")
+        with mock.patch("requests.post", side_effect=[R(503), R(429), R(200)]) as post, mock.patch("time.sleep"):
+            self.assertEqual(script._chat(s, "sys", "user"), "{}")
+        self.assertEqual(post.call_count, 3)
+        with mock.patch("requests.post", return_value=R(503)), mock.patch("time.sleep"):
+            with self.assertRaises(script.ScriptError):
+                script._chat(s, "sys", "user")
+
+    def test_one_failed_script_does_not_stop_the_day(self):
+        from unittest import mock
+        import requests
+        from studio import scheduler
+        calls = []
+
+        def gen(*a, **k):
+            calls.append(1)
+            raise requests.HTTPError("503 Server Error")
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", llm_base_url="http://x", tts_provider="espeak")
+            with mock.patch.object(scheduler, "generate", side_effect=gen), \
+                    mock.patch.object(scheduler.trends, "notes", return_value=""):
+                out = scheduler.run_engine(s, Ledger(s.db_path), "tech")
+        self.assertEqual(len(calls), 4)          # all four slots were attempted
+        self.assertEqual(len(out["skipped"]), 4)

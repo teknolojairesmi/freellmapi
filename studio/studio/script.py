@@ -158,10 +158,24 @@ def _chat(settings: Settings, system: str, user: str) -> str:
         "temperature": 0.9,
         "response_format": {"type": "json_object"},
     }
-    r = requests.post(settings.llm_base_url.rstrip("/") + "/chat/completions", json=body, headers=headers,
-                      timeout=180)
-    r.raise_for_status()
-    return r.json()["choices"][0]["message"]["content"]
+    # Free APIs are sometimes busy (429/5xx): wait and try again a few times.
+    # A failed or refused request is not billed and does not count as a script call.
+    import time
+    last = ""
+    for wait in (0, 15, 45, 90):
+        time.sleep(wait)
+        try:
+            r = requests.post(settings.llm_base_url.rstrip("/") + "/chat/completions", json=body, headers=headers,
+                              timeout=180)
+        except requests.RequestException as exc:
+            last = type(exc).__name__
+            continue
+        if r.status_code in (429, 500, 502, 503, 504):
+            last = f"HTTP {r.status_code}"
+            continue
+        r.raise_for_status()
+        return r.json()["choices"][0]["message"]["content"]
+    raise ScriptError(f"script model unavailable after 4 tries ({last})")
 
 
 def _extract_json(text: str) -> dict[str, Any]:

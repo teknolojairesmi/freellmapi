@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from . import google_auth, pipeline, publisher, report, trends
 from .config import ENGINE_LABEL, Settings
 from .db import Ledger
-from .script import ScriptError, generate
+from .script import generate
 
 QUOTA = {"comedy": 0, "tech": 4}
 
@@ -53,9 +53,9 @@ def run_engine(settings: Settings, ledger: Ledger, engine: str) -> dict:
             script = generate(settings, engine, ledger.recent_topics(engine),
                               trends.notes(settings, ledger, engine), ledger=ledger)
             vid = pipeline.register(settings, ledger, script)
-        except (ScriptError, ValueError) as exc:
+        except Exception as exc:  # noqa: BLE001 - one failed script must not stop the day
             ledger.log("error", f"{engine} script failed: {exc}")
-            out["skipped"].append(str(exc))
+            out["skipped"].append(str(exc)[:300])
             continue
         try:
             res = pipeline.produce(settings, ledger, vid)
