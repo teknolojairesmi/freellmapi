@@ -205,31 +205,38 @@ class EngineSeparationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pipeline.register(s, Ledger(s.db_path), COMEDY)
 
-    def test_fixed_slots_per_engine(self):
+    def test_tech_has_four_slots_comedy_none(self):
         from studio.publisher import next_slot
         with tempfile.TemporaryDirectory() as d:
             s = _settings(data_dir=Path(d))
             led = Ledger(Path(d) / "x.db")
-            self.assertTrue(next_slot(s, led, "comedy").endswith("T20:00:00"))
-            self.assertTrue(next_slot(s, led, "tech").endswith("T21:00:00"))
+            ok = ("T12:00:00", "T16:00:00", "T20:00:00", "T21:00:00")
+            seen = []
+            for i in range(4):
+                slot = next_slot(s, led, "tech")
+                self.assertTrue(slot.endswith(ok), slot)
+                self.assertNotIn(slot, seen)
+                seen.append(slot)
+                led.claim_post(f"v{i}", "youtube", "c", slot)
+            with self.assertRaises(RuntimeError):
+                next_slot(s, led, "comedy")
 
-    def test_comedy_is_skipped_without_paid_or_free_renderer(self):
-        from studio.scheduler import run_engine
+    def test_comedy_is_switched_off(self):
+        from studio.scheduler import QUOTA, run_engine
+        self.assertEqual(QUOTA, {"comedy": 0, "tech": 4})
         with tempfile.TemporaryDirectory() as d:
-            s = _settings(data_dir=Path(d), engine="comedy", paid_generation=False, llm_base_url="http://x")
+            s = _settings(data_dir=Path(d), engine="comedy", paid_generation=True, llm_base_url="http://x")
             out = run_engine(s, Ledger(s.db_path), "comedy")
             self.assertEqual(out["produced"], [])
-            self.assertIn("ücretli", out["skipped"][0])
+            self.assertIn("kapalı", out["skipped"][0])
 
-    def test_one_engine_failing_does_not_stop_the_other(self):
+    def test_daily_runs_only_tech_and_survives_errors(self):
         from studio import scheduler
         calls = []
 
         def fake(settings, ledger, engine):
             calls.append(engine)
-            if engine == "comedy":
-                raise RuntimeError("boom")
-            return {"engine": engine, "produced": [], "skipped": []}
+            raise RuntimeError("boom")
         orig = scheduler.run_engine
         scheduler.run_engine = fake
         try:
@@ -238,8 +245,71 @@ class EngineSeparationTests(unittest.TestCase):
                 out = scheduler.run_daily(s, Ledger(Path(d) / "x.db"))
         finally:
             scheduler.run_engine = orig
-        self.assertEqual(calls, ["comedy", "tech"])
+        self.assertEqual(calls, ["tech"])
         self.assertEqual(out["engines"][0]["error"], "boom")
+        self.assertIn("report", out)
+
+    def test_failed_post_is_retried_then_given_up(self):
+        from studio import publisher
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", dry_run=False, platforms=["youtube"],
+                          metricool_token="t", metricool_user_id="u", metricool_blog_id="b")
+            led = Ledger(s.db_path)
+            led.add_video("v1", "tech", "t", "t", EXAMPLE)
+            led.update_video("v1", status="scheduled", public_url="https://x/v.mp4")
+            led.claim_post("v1", "youtube", "c", "2026-12-20T20:00:00")
+            led.update_post("v1", "youtube", status="error", attempts=1, last_error="boom")
+
+            class FakeClient:
+                calls = 0
+
+                def schedule(self, payload):
+                    FakeClient.calls += 1
+                    raise publisher.MetricoolError("still down")
+            orig = publisher.Metricool.from_settings
+            publisher.Metricool.from_settings = staticmethod(lambda st: FakeClient())
+            try:
+                publisher.publish_ready(s, led)   # attempt 2
+                publisher.publish_ready(s, led)   # attempt 3
+                publisher.publish_ready(s, led)   # gives up, no call
+            finally:
+                publisher.Metricool.from_settings = orig
+            row = led.get_post("v1", "youtube")
+            self.assertEqual(FakeClient.calls, 2)
+            self.assertEqual(row["attempts"], 3)
+            self.assertEqual(row["status"], "gave_up")
+
+    def test_free_limit_queues_videos(self):
+        from studio import publisher
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", dry_run=False, monthly_post_limit=2,
+                          platforms=["youtube", "instagram", "tiktok"],
+                          metricool_token="t", metricool_user_id="u", metricool_blog_id="b")
+            led = Ledger(s.db_path)
+            led.add_video("v1", "tech", "t", "t", EXAMPLE)
+            led.update_video("v1", status="qc_passed", public_url="https://x/v.mp4")
+            led.set_setting("auto_publish_approved_by_user", "yes")
+            s = _settings(**{**s.__dict__, "auto_publish": True})
+            orig = publisher.Metricool.from_settings
+            publisher.Metricool.from_settings = staticmethod(lambda st: self.fail("must not call Metricool"))
+            try:
+                out = publisher.publish_ready(s, led)
+            finally:
+                publisher.Metricool.from_settings = orig
+            self.assertIn("limit", out[0]["queued"])
+            self.assertEqual(led.get_video("v1")["status"], "qc_passed")   # kept, not published
+            self.assertIsNone(led.get_post("v1", "youtube"))
+
+    def test_no_metricool_connection_queues_videos(self):
+        from studio import publisher
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", dry_run=False, metricool_token=None)
+            led = Ledger(s.db_path)
+            led.add_video("v1", "tech", "t", "t", EXAMPLE)
+            led.update_video("v1", status="approved")
+            out = publisher.publish_ready(s, led)
+            self.assertIn("bağlantısı yok", out[0]["queued"])
+            self.assertEqual(led.get_video("v1")["status"], "approved")
 
     def test_facebook_reel_payload(self):
         p = build_payload("facebook", "fb", "https://x/v.mp4", "2026-12-20T20:00:00", "Europe/Istanbul",

@@ -75,7 +75,10 @@ class Settings:
                            or (GEMINI_DEFAULT_MODEL if _env("GEMINI_API_KEY") and not _env("STUDIO_LLM_BASE_URL")
                                else "auto"))
     # Hard ceiling of script-writing calls per engine per day (free quota guard).
-    llm_max_calls_per_day: int = field(default_factory=lambda: int(_env("STUDIO_LLM_MAX_CALLS_PER_DAY", "6")))
+    llm_max_calls_per_day: int = field(default_factory=lambda: int(_env("STUDIO_LLM_MAX_CALLS_PER_DAY", "10")))
+    # Metricool Free plan: at most 20 scheduled posts a month (user: stay on the free plan).
+    # When the budget is used up, videos wait in the queue; nothing paid is started.
+    monthly_post_limit: int = field(default_factory=lambda: int(_env("STUDIO_MONTHLY_POST_LIMIT", "20")))
 
     # Which engine this process runs: "comedy" (Motor A) or "tech" (Motor B).
     # Each engine keeps its own ledger file (history, QC, costs, posts).

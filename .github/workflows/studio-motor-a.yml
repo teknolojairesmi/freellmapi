@@ -6,9 +6,8 @@ name: Studio Motor A (3D komedi)
 # Production: 15:00 Istanbul. Publishing slot: 20:00 Istanbul, and only for
 # videos the user approved (auto mode stays off until the user turns it on).
 on:
-  schedule:
-    - cron: "0 12 * * *"
-    - cron: "30 */3 * * *"   # status sync
+  # Motor A is switched off by the user (2026-12-18): no scheduled runs.
+  # Manual runs still work, but the scheduler refuses to produce comedy videos.
   workflow_dispatch:
     inputs:
       command:

@@ -111,9 +111,13 @@ def produce_tech(settings: Settings, ledger: Ledger, video_id: str) -> dict:
         audio.place(sfx, audio.whoosh(rng), b - 0.3, 0.8)
         audio.place(sfx, audio.glitch(rng), b, 0.6)
     audio.place(sfx, audio.impact(0.6), cta_start, 0.5)
+    audio.place(sfx, audio.sub_drop(), 0.0, 0.7)            # bass hit under the hook
+    audio.place(sfx, audio.riser(0.9), cta_start - 0.9, 0.45)
+    audio.place(sfx, audio.sub_drop(0.9), cta_start, 0.5)   # bass hit on the call to action
     for s in segs:
         for k in range(len(s.onscreen.split())):
             audio.place(sfx, audio.tick(1400 + 120 * k), max(s.start, HOOK_LEN) + k * 0.09, 0.35)
+    sfx = audio.duck(sfx, voice, 0.45)  # effects never mask the narration
     mix = voice * 1.0 + bed * 0.55 + sfx * 0.7
     audio.write_wav(out / "voice.wav", voice)
     audio.write_wav(out / "mix_raw.wav", mix)

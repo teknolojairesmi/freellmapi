@@ -51,6 +51,16 @@ def impact(dur: float = 0.9) -> np.ndarray:
     return ((body + click) * 0.9).astype(np.float32)
 
 
+def sub_drop(dur: float = 1.3) -> np.ndarray:
+    """Sub-bass drop (808 style): pitch falls from ~110 Hz to ~40 Hz."""
+    n = int(dur * SR)
+    t = np.arange(n, dtype=np.float32) / SR
+    freq = 40 + 70 * np.exp(-t * 6)
+    phase = 2 * np.pi * np.cumsum(freq) / SR
+    sig = np.tanh(np.sin(phase) * 1.6) * np.exp(-t * 2.4)
+    return (sig * _env(n, 0.004, dur * 0.4) * 0.8).astype(np.float32)
+
+
 def tick(freq: float = 1600, dur: float = 0.05) -> np.ndarray:
     n = int(dur * SR)
     t = np.arange(n, dtype=np.float32) / SR

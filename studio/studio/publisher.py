@@ -20,10 +20,13 @@ from .db import Ledger
 from .metricool import Metricool, MetricoolError, build_payload, parse_post
 from .script import render_caption
 
-# One fixed daily publishing time per engine (Europe/Istanbul by default):
-# Motor A (3D comedy) at 20:00, Motor B (technology) at 21:00.
-ENGINE_SLOTS = {"comedy": "20:00", "tech": "21:00"}
+# Fixed daily publishing times (Europe/Istanbul by default). Since 2026-12-18
+# only Motor B (technology) runs: 4 videos a day at 12:00, 16:00, 20:00, 21:00.
+ENGINE_SLOTS = {"comedy": [], "tech": ["12:00", "16:00", "20:00", "21:00"]}
 MIN_LEAD = timedelta(minutes=20)
+# A failed platform post is retried at most this many times in total, then it
+# is left as an error in the report (never reported as published).
+MAX_ATTEMPTS = 3
 
 
 def approve(ledger: Ledger, video_id: str, who: str) -> None:
@@ -42,19 +45,51 @@ def auto_mode(settings: Settings, ledger: Ledger) -> bool:
 
 
 def next_slot(settings: Settings, ledger: Ledger, engine: str = "tech") -> str:
-    """Next free daily slot of this engine (one video per engine per day)."""
+    """Next free daily slot of this engine (one video per slot)."""
     tz = ZoneInfo(settings.timezone)
     now = datetime.now(tz)
     taken = {r["scheduled_for"] for r in ledger.posts() if r["scheduled_for"]}
     for day in range(0, 14):
         d = (now + timedelta(days=day)).date()
-        for hm in [ENGINE_SLOTS[engine]]:
+        for hm in ENGINE_SLOTS[engine]:
             h, m = map(int, hm.split(":"))
             dt = datetime(d.year, d.month, d.day, h, m, tzinfo=tz)
             key = dt.strftime("%Y-%m-%dT%H:%M:%S")
             if dt - now >= MIN_LEAD and key not in taken:
                 return key
-    raise RuntimeError("no free slot in the next 14 days")
+    raise RuntimeError(f"no free publishing slot for engine '{engine}' in the next 14 days")
+
+
+def _still_ahead(settings: Settings, when: str | None) -> bool:
+    if not when:
+        return False
+    tz = ZoneInfo(settings.timezone)
+    return datetime.fromisoformat(when).replace(tzinfo=tz) - datetime.now(tz) >= MIN_LEAD
+
+
+def retry_slot(settings: Settings) -> str:
+    """When a post failed on one platform: try again soon, not on a new day."""
+    now = datetime.now(ZoneInfo(settings.timezone))
+    return (now + MIN_LEAD + timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def posts_this_month(settings: Settings, ledger: Ledger) -> int:
+    """Posts that used the Metricool monthly allowance (sent, not dry runs or failures)."""
+    month = datetime.now(ZoneInfo(settings.timezone)).strftime("%Y-%m")
+    row = ledger.conn.execute(
+        "SELECT COUNT(*) AS n FROM posts WHERE metricool_post_id IS NOT NULL AND substr(created_at,1,7)=?",
+        (month,)).fetchone()
+    return int(row["n"])
+
+
+def budget_left(settings: Settings, ledger: Ledger) -> int:
+    return max(settings.monthly_post_limit - posts_this_month(settings, ledger), 0)
+
+
+def _queued(ledger: Ledger, video_id: str, reason: str) -> dict:
+    """Keep the video safely in the queue (never deleted, never shown as published)."""
+    ledger.log("warn", f"yayın sıraya alındı: {reason}", video_id)
+    return {"video_id": video_id, "queued": reason, "platforms": {}}
 
 
 def publish_video(settings: Settings, ledger: Ledger, video_id: str, private_test: bool = False,
@@ -62,6 +97,17 @@ def publish_video(settings: Settings, ledger: Ledger, video_id: str, private_tes
     v = ledger.get_video(video_id)
     script = json.loads(v["script_json"])
     result: dict = {"video_id": video_id, "platforms": {}}
+    if not settings.dry_run:
+        if not (settings.metricool_token and settings.metricool_user_id):
+            return _queued(ledger, video_id, "Metricool yayın bağlantısı yok")
+        need = sum(1 for pl in settings.platforms
+                   if not ((r := ledger.get_post(video_id, pl)) and r["status"] in ("scheduled", "published")))
+        if need > budget_left(settings, ledger):
+            if ledger.get_setting("limit_warned_month") != datetime.now().strftime("%Y-%m"):
+                ledger.set_setting("limit_warned_month", datetime.now().strftime("%Y-%m"))
+                ledger.log("error", f"Metricool ücretsiz aylık gönderi limiti doldu "
+                                    f"({settings.monthly_post_limit}); videolar sırada bekliyor, ücretli işlem yok")
+            return _queued(ledger, video_id, f"ücretsiz aylık limit ({settings.monthly_post_limit}) doldu")
 
     if settings.dry_run and not v["public_url"]:
         url = f"https://example.invalid/dry-run/{video_id}.mp4"  # nothing uploaded in a dry run
@@ -87,12 +133,24 @@ def publish_video(settings: Settings, ledger: Ledger, video_id: str, private_tes
         if existing and existing["status"] in ("scheduled", "published", "pending"):
             result["platforms"][platform] = f"skipped (already {existing['status']})"
             continue
+        if existing and existing["status"] in ("error", "gave_up") and existing["attempts"] >= MAX_ATTEMPTS:
+            if existing["status"] != "gave_up":
+                ledger.update_post(video_id, platform, status="gave_up")
+                ledger.log("error", f"{platform}: {MAX_ATTEMPTS} denemede yayınlanamadı, bırakıldı", video_id)
+            result["platforms"][platform] = f"gave up after {existing['attempts']} attempts"
+            continue
         if existing:  # previous error or dry run: reuse the same row, never a new one
-            ledger.update_post(video_id, platform, status="pending", scheduled_for=when)
+            post_when = when
+            if existing["status"] == "error":
+                post_when = existing["scheduled_for"] if _still_ahead(settings, existing["scheduled_for"]) \
+                    else retry_slot(settings)
+            ledger.update_post(video_id, platform, status="pending", scheduled_for=post_when)
         elif not ledger.claim_post(video_id, platform, caption, when):
             result["platforms"][platform] = "skipped (duplicate)"
             continue
-        payload = build_payload(platform, caption, url, when, settings.timezone, script, v["engine"], private_test)
+        post_when = ledger.get_post(video_id, platform)["scheduled_for"] or when
+        payload = build_payload(platform, caption, url, post_when, settings.timezone, script, v["engine"],
+                                private_test)
         attempts = (existing["attempts"] if existing else 0) + 1
         if settings.dry_run:
             ledger.update_post(video_id, platform, status="dry_run", attempts=attempts,
@@ -104,7 +162,7 @@ def publish_video(settings: Settings, ledger: Ledger, video_id: str, private_tes
             info = parse_post(resp)
             ledger.update_post(video_id, platform, status="scheduled", metricool_post_id=info["id"],
                                detailed_status=info["status"], attempts=attempts, last_error=None)
-            result["platforms"][platform] = f"scheduled {when} (id {info['id']})"
+            result["platforms"][platform] = f"scheduled {post_when} (id {info['id']})"
         except MetricoolError as exc:
             ok_all = False
             ledger.update_post(video_id, platform, status="error", attempts=attempts, last_error=str(exc)[:1000])
@@ -127,6 +185,11 @@ def publish_ready(settings: Settings, ledger: Ledger, video_id: str | None = Non
     todo = list(ledger.videos("approved"))
     if auto_mode(settings, ledger):
         todo += list(ledger.videos("qc_passed"))
+    # Videos already scheduled whose post failed on some platform: controlled retry.
+    for v in ledger.videos("scheduled"):
+        rows = [ledger.get_post(v["id"], pl) for pl in settings.platforms]
+        if any(r and r["status"] == "error" for r in rows):
+            todo.append(v)
     if settings.engine:
         todo = [v for v in todo if v["engine"] == settings.engine]
     return [publish_video(settings, ledger, v["id"], private_test) for v in todo]

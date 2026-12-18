@@ -1,8 +1,10 @@
 """Daily run, one engine at a time.
 
-Motor A (comedy) and Motor B (tech) each produce 1 video a day, in their own
-workflow, with their own ledger file. A failure in one engine is caught and
-reported and never stops the other one.
+Since 2026-12-18 (user decision) only Motor B (technology) runs: 4 videos a
+day during the first month, published at 12:00, 16:00, 20:00 and 21:00
+Europe/Istanbul. Motor A (3D comedy) is
+switched off; its code is kept but it never produces. A failure in one video
+is caught, logged and never stops the next one.
 """
 from __future__ import annotations
 
@@ -14,12 +16,13 @@ from .config import ENGINE_LABEL, Settings
 from .db import Ledger
 from .script import ScriptError, generate
 
-QUOTA = {"comedy": 1, "tech": 1}
+QUOTA = {"comedy": 0, "tech": 4}
 
 
 def blocked_reason(settings: Settings, engine: str) -> str | None:
     """Why this engine cannot produce today (None = it can)."""
     if engine == "comedy":
+        return "Motor A (3D komedi) kullanıcı kararıyla kapalı"
         # No free 3D renderer is wired in yet; the Runway path stays behind the
         # paid-generation switch, which only the user may turn on.
         if not settings.paid_generation:
@@ -54,14 +57,20 @@ def run_engine(settings: Settings, ledger: Ledger, engine: str) -> dict:
             ledger.log("error", f"{engine} script failed: {exc}")
             out["skipped"].append(str(exc))
             continue
-        res = pipeline.produce(settings, ledger, vid)
+        try:
+            res = pipeline.produce(settings, ledger, vid)
+        except Exception as exc:  # noqa: BLE001 - one broken video must not stop the next
+            ledger.log("error", f"{engine} production failed: {exc}", vid)
+            ledger.update_video(vid, status="failed")
+            out["skipped"].append(f"{vid}: {exc}")
+            continue
         out["produced"].append({"id": vid, "qc": res.get("ok"), "problems": res.get("problems")})
     return out
 
 
 def run_daily(settings: Settings, ledger: Ledger) -> dict:
     day = datetime.now(ZoneInfo(settings.timezone)).strftime("%Y%m%d")
-    engines = [settings.engine] if settings.engine else list(QUOTA)
+    engines = [settings.engine] if settings.engine else [e for e, q in QUOTA.items() if q]
     summary: dict = {"day": day, "engines": [], "published": []}
     for engine in engines:
         try:

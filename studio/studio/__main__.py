@@ -6,13 +6,13 @@
   generate <tech|comedy>   write a new script with the LLM and register it
   test-render <script.json> register (or reuse) a tech script, produce it once, print QC
   produce <video_id>       voice, sound, render and QC one video
-  daily                    produce today's quota: 1 video for the engine in STUDIO_ENGINE
-                           (A = 3D comedy, B = tech); both engines, isolated, if unset
+  daily                    produce today's quota: 2 tech videos (Motor B) for 20:00 and 21:00;
+                           Motor A (3D comedy) is switched off
   backup                   copy this engine's ledger to data/backups/ (dated, kept)
   archive                  upload finished videos to the permanent media release
   approve <video_id>       mark a QC-passed video as approved by the user
-  publish [video_id]       upload + schedule approved videos on Metricool
-  sync                     refresh publish status/links from Metricool
+  publish [video_id]       upload + schedule approved videos (all QC-passed ones in auto mode)
+  sync                     refresh publish status/links from Metricool, retry failed posts
   report [YYYYMMDD]        daily production & publishing report
   estimate <script.json>   cost estimate without producing
   brands                   list Metricool brands (to find blogId)
@@ -99,6 +99,10 @@ def main(argv: list[str]) -> int:
             print("Metricool bağlı değil; durum senkronu atlandı")
             return 0
         print(json.dumps(sync_status(s, ledger), ensure_ascii=False, indent=2))
+        # Controlled retry of posts that Metricool reported as failed.
+        from .publisher import auto_mode, publish_ready
+        if auto_mode(s, ledger):
+            print(json.dumps(publish_ready(s, ledger), ensure_ascii=False, indent=2))
     elif cmd == "brands":
         from .metricool import Metricool
         print(json.dumps(Metricool.from_settings(s).brands(), ensure_ascii=False, indent=2))

@@ -11,11 +11,11 @@ from .db import Ledger
 
 STATUS_TR = {
     "scripted": "senaryo hazır", "rendered": "render edildi", "qc_failed": "kalite kontrolden KALDI",
-    "qc_passed": "kalite kontrol geçti, onay bekliyor", "approved": "onaylandı", "scheduled": "planlandı",
+    "qc_passed": "kalite kontrol geçti, yayın sırasında", "approved": "onaylandı", "scheduled": "planlandı",
     "published": "yayınlandı", "failed": "üretim BAŞARISIZ",
 }
 POST_TR = {"pending": "gönderiliyor", "scheduled": "planlandı", "published": "yayınlandı", "error": "HATA",
-           "dry_run": "deneme (gönderilmedi)"}
+           "dry_run": "deneme (gönderilmedi)", "gave_up": "HATA, 3 denemede yayınlanamadı"}
 
 
 def daily(settings: Settings, ledger: Ledger, day: str | None = None) -> str:
@@ -29,14 +29,24 @@ def daily(settings: Settings, ledger: Ledger, day: str | None = None) -> str:
     lines = [title, ""]
     tech = sum(1 for v in vids if v["engine"] == "tech")
     comedy = sum(1 for v in vids if v["engine"] == "comedy")
-    if settings.engine:
-        lines.append(f"Üretim: {len(vids)}/1 video")
-    else:
-        lines.append(f"Üretim: {len(vids)}/2 video (Motor A komedi {comedy}/1, Motor B teknoloji {tech}/1)")
+    from .scheduler import QUOTA
+    target = QUOTA.get(settings.engine, 0) if settings.engine else sum(QUOTA.values())
+    lines.append(f"Üretim: {len(vids)}/{target} video (teknoloji {tech}, komedi {comedy})")
+    published = sum(1 for v in vids for p in ledger.conn.execute(
+        "SELECT status FROM posts WHERE video_id=?", (v["id"],)) if p["status"] == "published")
+    failed = sum(1 for v in vids for p in ledger.conn.execute(
+        "SELECT status FROM posts WHERE video_id=?", (v["id"],)) if p["status"] in ("error", "gave_up"))
+    lines.append(f"Yayın: {published} platform gönderisi yayınlandı (Metricool onaylı), {failed} başarısız")
     lines.append("")
     for v in vids:
         lines.append(f"## {v['id']}")
         lines.append(f"- Konu: {v['topic']}")
+        try:
+            yt = json.loads(v["script_json"]).get("captions", {}).get("youtube", {}).get("title")
+        except ValueError:
+            yt = None
+        if yt:
+            lines.append(f"- Başlık: {yt}")
         lines.append(f"- Durum: {STATUS_TR.get(v['status'], v['status'])}")
         if v["qc_report"]:
             q = json.loads(v["qc_report"])
@@ -53,6 +63,21 @@ def daily(settings: Settings, ledger: Ledger, day: str | None = None) -> str:
         lines.append("## Hatalar")
         lines += [f"- {e['video_id'] or '-'}: {e['message']}" for e in errors[-20:]]
         lines.append("")
+    from .publisher import posts_this_month
+    used = posts_this_month(settings, ledger)
+    queued = [v for v in ledger.videos("qc_passed") if not settings.engine or v["engine"] == settings.engine]
+    lines.append("## Yayın limiti ve kuyruk")
+    lines.append(f"- Metricool ücretsiz plan: bu ay {used}/{settings.monthly_post_limit} gönderi kullanıldı")
+    if used >= settings.monthly_post_limit:
+        lines.append("- ⚠️ UYARI: ücretsiz limit doldu. Yeni videolar sırada bekliyor, ücretli işlem başlatılmadı.")
+    lines.append(f"- Sırada bekleyen (kalite kontrolden geçmiş, yayınlanmamış) video: {len(queued)}")
+    if not settings.metricool_token:
+        lines.append("- ⚠️ Metricool yayın bağlantısı yok: videolar üretiliyor ve güvenle saklanıyor, yayın yapılmıyor.")
+    lines.append("")
+    lines.append("## Performans")
+    lines.append("- İzlenme ve etkileşim verileri: Metricool analitik erişimi bağlanınca bu bölüme eklenecek. "
+                 "Şu an veri okunmuyor, tahmin yazılmıyor.")
+    lines.append("")
     c = costs.summary(ledger)
     lines.append("## Bu ayın maliyeti")
     lines.append(f"- Google TTS: {int(c['google_tts_chars']):,} karakter "
