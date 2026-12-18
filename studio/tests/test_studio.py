@@ -118,6 +118,16 @@ class GoogleTTSGuardTests(unittest.TestCase):
         self.assertEqual(row["status"], "HATA")
         self.assertNotIn("SUPERSECRET", row["detail"])
 
+    def test_google_error_is_explained(self):
+        from unittest.mock import MagicMock
+        from studio.check import explain_google_error
+        r = MagicMock(status_code=403)
+        r.json.return_value = {"error": {"status": "PERMISSION_DENIED", "message": "Requests are blocked.",
+                                         "details": [{"reason": "API_KEY_SERVICE_BLOCKED"}]}}
+        out = explain_google_error(r, self._settings(google_tts_api_key="AIzaX"))
+        self.assertIn("kısıtlanmamış", out)
+        self.assertIn("API_KEY_SERVICE_BLOCKED", out)
+
     def test_mask_removes_secret(self):
         from studio.google_auth import mask
         s = self._settings(google_tts_api_key="AIzaSECRET")

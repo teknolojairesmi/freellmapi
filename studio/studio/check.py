@@ -66,21 +66,33 @@ def check_google_tts(s: Settings) -> dict:
         return _row(name, OK if has else FAIL,
                     f"GET /v1/voices HTTP {r.status_code} (ücretsiz), yöntem {auth.describe()}; "
                     f"{len(names)} Türkçe ses ({wavenet} WaveNet); {s.google_tts_voice} {'mevcut' if has else 'YOK'}; {switch}")
-    # Common cases explained without echoing anything secret.
-    reason = ""
-    body = r.text
-    if "SERVICE_DISABLED" in body or "has not been used in project" in body:
-        reason = "Text-to-Speech API projede etkin değil"
-    elif "BILLING_DISABLED" in body or "billing" in body.lower():
-        reason = "projede faturalandırma etkin değil (ücretsiz kota için bile gerekli)"
-    elif r.status_code in (400, 403) and ("API key not valid" in body or "API_KEY_INVALID" in body):
-        reason = "API anahtarı geçersiz"
-    elif "API_KEY_SERVICE_BLOCKED" in body or "are blocked" in body:
-        reason = "API anahtarı Text-to-Speech için kısıtlanmamış/engellenmiş"
-    detail = f"GET /v1/voices HTTP {r.status_code}" + (f": {reason}" if reason else "")
-    if not reason:
-        detail += ": " + google_auth.mask(body[:160], s)
-    return _row(name, FAIL, detail)
+    return _row(name, FAIL, f"GET /v1/voices HTTP {r.status_code}: {explain_google_error(r, s)}")
+
+
+def explain_google_error(r: requests.Response, s: Settings) -> str:
+    """One-line, secret-free reason from a Google API error body."""
+    status, reasons, message = "", [], ""
+    try:
+        err = r.json().get("error", {})
+        status = err.get("status", "")
+        message = err.get("message", "")
+        reasons = [d.get("reason") for d in err.get("details", []) if d.get("reason")]
+    except ValueError:
+        message = r.text
+    tags = set(reasons) | {status}
+    hints = {
+        "SERVICE_DISABLED": "Cloud Text-to-Speech API bu projede etkin değil",
+        "BILLING_DISABLED": "projede faturalandırma etkin değil (ücretsiz kota için bile gerekli)",
+        "API_KEY_INVALID": "API anahtarı geçersiz",
+        "API_KEY_SERVICE_BLOCKED": "API anahtarı Text-to-Speech API'yi kullanacak şekilde kısıtlanmamış",
+        "API_KEY_HTTP_REFERRER_BLOCKED": "API anahtarında web sitesi kısıtlaması var; 'Uygulama kısıtlaması: Yok' olmalı",
+        "API_KEY_IP_ADDRESS_BLOCKED": "API anahtarında IP kısıtlaması var",
+        "ACCESS_TOKEN_SCOPE_INSUFFICIENT": "servis hesabı yetkisi yetersiz",
+    }
+    hint = next((h for k, h in hints.items() if k in tags), "")
+    msg = " ".join(google_auth.mask(message, s).split())[:180]
+    parts = [p for p in (hint, "/".join(sorted(t for t in tags if t)), msg) if p]
+    return " | ".join(parts) or "bilinmeyen hata"
 
 
 def check_runway(s: Settings) -> dict:
