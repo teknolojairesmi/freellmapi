@@ -166,8 +166,10 @@ def check_youtube(s: Settings) -> dict:
                                     "https://www.googleapis.com/auth/youtube.force-ssl"})
         title = items[0]["snippet"]["title"]
         if not can_upload:
+            granted = ", ".join(sorted(x.rsplit("/", 1)[-1] for x in scopes)) or "yok"
             return _row(name, FAIL, f"kanal: {title}; ama YOUTUBE_REFRESH_TOKEN video yükleme iznine "
-                                    "(youtube.upload) sahip değil, token yeniden alınmalı")
+                                    f"(youtube.upload) sahip değil (token'daki izinler: {granted}); "
+                                    "bir kez yeniden yetkilendirme gerekli")
         return _row(name, OK, f"kanal: {title}; video yükleme izni var")
     except platforms.PlatformError as exc:
         return _row(name, FAIL, str(exc)[:200])
