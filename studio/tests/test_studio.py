@@ -810,5 +810,42 @@ class YouTubeReadBackTests(unittest.TestCase):
             self._publish({"privacy": "public", "upload": "rejected"})
 
 
+class PackagingRulesTests(unittest.TestCase):
+    def _script(self, title, yt_tags, desc="Wi-Fi 7 neden bu kadar hızlı? Üç yeniliği kısaca anlattık, sen ne düşünüyorsun? 👇"):
+        return {"captions": {
+            "youtube": {"title": title, "description": desc, "hashtags": yt_tags},
+            "instagram": {"caption": "x", "hashtags": ["#wifi7", "#modem", "#internet", "#teknoloji", "#ag"]},
+            "tiktok": {"caption": "y", "hashtags": ["#wifi7", "#modem", "#shorts"]}}}
+
+    def test_good_title_passes(self):
+        from studio.script import packaging_problems
+        self.assertEqual(packaging_problems(self._script("Wi-Fi 7 modeminizi çöpe mi atacak? 🤯🚀",
+                                                         ["#shorts", "#wifi7", "#modem"])), [])
+
+    def test_placeholder_titles_are_rejected(self):
+        from studio.script import packaging_problems, title_problems
+        for bad in ("Test Video 🔥", "Deneme yayını 😱 bugün", "Video 1 🚀 harika içerik", ""):
+            self.assertTrue(title_problems(bad) or packaging_problems(self._script(bad, ["#a", "#b"])), bad)
+
+    def test_needs_emoji_and_specific_hashtags(self):
+        from studio.script import packaging_problems
+        probs = packaging_problems(self._script("Wi-Fi 7 modeminizi çöpe mi atacak?", ["#shorts", "#teknoloji"]))
+        self.assertTrue(any("emoji" in p for p in probs))
+        self.assertTrue(any("youtube: needs at least 2 topic-specific" in p for p in probs))
+
+    def test_repeated_title_or_hashtags_rejected(self):
+        from studio.script import packaging_problems
+        sc = self._script("Wi-Fi 7 modeminizi çöpe mi atacak? 🤯", ["#shorts", "#wifi7", "#modem"])
+        recent = [{"title": "wi-fi 7 modeminizi çöpe mi atacak? 🤯", "hashtags": ["#modem", "#wifi7", "#shorts"]}]
+        probs = packaging_problems(sc, recent)
+        self.assertTrue(any("already used" in p for p in probs))
+        self.assertEqual(sum("already used" in p for p in probs), 2)
+
+    def test_four_slots_get_four_different_angles(self):
+        from studio.script import angle_for
+        self.assertEqual(len({angle_for("20261219", i) for i in range(4)}), 4)
+        self.assertNotEqual(angle_for("20261219", 0), angle_for("20261220", 0))
+
+
 if __name__ == "__main__":
     unittest.main()

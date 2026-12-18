@@ -213,6 +213,67 @@ def _check_calls(settings: Settings, ledger: Any) -> None:
         raise ScriptError(f"daily script-call limit reached ({int(used)}/{settings.llm_max_calls_per_day})")
 
 
+# Creative angles: each slot of the day gets a different one, rotated daily, so
+# the four videos of a day never share a format.
+ANGLES = (
+    "Şaşırtıcı bir rakam ya da gerçekle aç, sonra nedenini adım adım açıkla.",
+    "Yaygın bir efsaneyi çürüt: 'Herkes X sanıyor ama aslında...' yapısı.",
+    "Karşılaştırma: iki teknolojiyi/ürünü/yöntemi kafa kafaya koy ve kazananı söyle.",
+    "Pratik ipucu: izleyicinin bugün telefonunda/bilgisayarında deneyebileceği 2-3 adım.",
+    "Mini hikâye: gerçek bir olay ya da buluşun hikâyesini gerilimli anlat.",
+    "Geleceğe bakış: bu teknoloji 5 yıl içinde hayatımızı nasıl değiştirecek?",
+    "Perde arkası: günlük kullandığımız bir şeyin içeride nasıl çalıştığını göster.",
+    "Liste: konuyla ilgili 3 hızlı ve şaşırtıcı bilgi, en güçlüsü sonda.",
+)
+
+GENERIC_TITLE = re.compile(r"\b(test|deneme|örnek|ornek|başlık|baslik|untitled|sample)\b|\bvideo\s*\d+\b",
+                           re.IGNORECASE)
+GENERIC_TAGS = {"#shorts", "#short", "#teknoloji", "#technology", "#tech", "#keşfet", "#kesfet",
+                "#viral", "#fyp", "#yapayzeka", "#ai", "#bilgi", "#youtube", "#reels", "#tiktok"}
+EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+
+
+def angle_for(day: str, slot_index: int) -> str:
+    return ANGLES[(int(day) + slot_index) % len(ANGLES)]
+
+
+def _norm_tags(tags: list[str]) -> frozenset[str]:
+    return frozenset(t.strip().lower() if t.strip().startswith("#") else "#" + t.strip().lower()
+                     for t in tags if t.strip())
+
+
+def title_problems(title: str) -> list[str]:
+    """Rules every YouTube title must meet before it may be published."""
+    t = (title or "").strip()
+    problems = []
+    if len(t) < 15:
+        problems.append("youtube.title is empty or too short (min 15 chars)")
+    if GENERIC_TITLE.search(t):
+        problems.append("youtube.title looks like a placeholder (test/deneme/video N/örnek)")
+    return problems
+
+
+def packaging_problems(script: dict[str, Any], recent: list[dict[str, Any]] | None = None) -> list[str]:
+    """Title, description and hashtag quality for new auto-produced videos."""
+    caps = script.get("captions", {})
+    yt = caps.get("youtube", {})
+    problems = title_problems(yt.get("title", ""))
+    if not EMOJI.search(yt.get("title", "")):
+        problems.append("youtube.title needs 1-2 fitting emojis")
+    if len(yt.get("description", "").strip()) < 40:
+        problems.append("youtube.description must be 2-3 real sentences")
+    for pl in ("youtube", "instagram", "tiktok"):
+        tags = _norm_tags(caps.get(pl, {}).get("hashtags", []))
+        if len(tags - GENERIC_TAGS) < 2:
+            problems.append(f"{pl}: needs at least 2 topic-specific hashtags (not only generic ones)")
+    for r in recent or []:
+        if r.get("title") and r["title"].strip().lower() == yt.get("title", "").strip().lower():
+            problems.append("youtube.title was already used; write a new one")
+        if r.get("hashtags") and _norm_tags(r["hashtags"]) == _norm_tags(yt.get("hashtags", [])):
+            problems.append("youtube hashtag set was already used; choose different, topic-specific ones")
+    return problems
+
+
 def _record_call(ledger: Any) -> None:
     """Count a call only once the model actually answered (failed requests use no quota)."""
     if ledger is not None:
@@ -220,12 +281,17 @@ def _record_call(ledger: Any) -> None:
 
 
 def generate(settings: Settings, engine: str, avoid_topics: list[str], trend_notes: str = "",
-             attempts: int = 3, ledger: Any = None) -> dict[str, Any]:
+             attempts: int = 3, ledger: Any = None, recent: list[dict[str, Any]] | None = None,
+             angle: str | None = None) -> dict[str, Any]:
     system = (PROMPTS / f"{engine}_system.md").read_text(encoding="utf-8")
+    used_titles = [r["title"] for r in (recent or []) if r.get("title")][:40]
     user = (
         "Daha önce işlenen konular (bunları ve benzerlerini TEKRAR ETME):\n- "
         + "\n- ".join(avoid_topics or ["(henüz yok)"])
+        + ("\n\nDaha önce kullanılan başlıklar (TEKRAR ETME, benzerini de yazma):\n- "
+           + "\n- ".join(used_titles) if used_titles else "")
         + ("\n\nGüncel trend notları:\n" + trend_notes if trend_notes else "")
+        + ("\n\nBu videonun yaratıcı yaklaşımı (giriş, anlatım ve akış buna göre olsun):\n" + angle if angle else "")
         + "\n\nYeni ve özgün bir video senaryosu üret. Sadece JSON döndür."
     )
     last: list[str] = []
@@ -240,6 +306,8 @@ def generate(settings: Settings, engine: str, avoid_topics: list[str], trend_not
         script = _extract_json(answer)
         script["engine"] = engine
         last = validate(script, engine)
+        if not last and engine == "tech":
+            last = packaging_problems(script, recent)
         if not last:
             return script
         user += "\n\nÖnceki denemenin sorunları, düzelt: " + "; ".join(last)

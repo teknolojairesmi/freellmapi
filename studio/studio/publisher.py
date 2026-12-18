@@ -18,7 +18,7 @@ from . import gh_secrets, platforms, storage
 from .config import Settings
 from .db import Ledger
 from .metricool import Metricool, MetricoolError, build_payload, parse_post
-from .script import render_caption
+from .script import render_caption, title_problems
 
 # Fixed daily publishing times (Europe/Istanbul by default). Since 2026-12-18
 # only Motor B (technology) runs: 4 videos a day at 12:00, 16:00, 20:00, 21:00.
@@ -149,6 +149,10 @@ def _send(settings: Settings, ledger: Ledger, video_id: str, platform: str) -> s
     ledger.update_post(video_id, platform, status="pending", attempts=attempts)
     try:
         if platform == "youtube":
+            bad = title_problems(cap.get("title", ""))
+            if bad:
+                # Never publish with a wrong, empty or placeholder title.
+                raise platforms.PlatformError("YouTube başlığı uygun değil: " + "; ".join(bad))
             out = platforms.youtube_publish(settings, _local_file(settings, v), cap, row["caption"])
         elif platform == "instagram":
             out = platforms.instagram_publish(settings, _public_url(settings, ledger, v), row["caption"])

@@ -48,7 +48,7 @@ jobs:
       STUDIO_MONTHLY_POST_LIMIT: ${{ vars.STUDIO_MONTHLY_POST_LIMIT || '20' }}
       TIKTOK_PRIVACY: ${{ vars.TIKTOK_PRIVACY || 'PUBLIC_TO_EVERYONE' }}
       STUDIO_LLM_MODEL: ${{ vars.STUDIO_LLM_MODEL }}
-      STUDIO_LLM_MAX_CALLS_PER_DAY: ${{ vars.STUDIO_LLM_MAX_CALLS_PER_DAY || '10' }}
+      STUDIO_LLM_MAX_CALLS_PER_DAY: ${{ vars.STUDIO_LLM_MAX_CALLS_PER_DAY || '16' }}   # 4 videos x up to 3 tries + margin; Gemini free tier
       STUDIO_TTS_PROVIDER: google
       GOOGLE_TTS_VOICE: ${{ vars.GOOGLE_TTS_VOICE || 'tr-TR-Wavenet-E' }}
       # Real Google voice synthesis (user approved 2026-12-18), free quota only.

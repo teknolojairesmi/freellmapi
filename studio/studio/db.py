@@ -112,6 +112,20 @@ class Ledger:
         ).fetchall()
         return [r["topic"] for r in rows]
 
+    def recent_youtube_captions(self, engine: str, limit: int = 60) -> list[dict]:
+        """Titles and hashtag sets already used, newest first (to avoid repeats)."""
+        rows = self.conn.execute(
+            "SELECT script_json FROM videos WHERE engine=? ORDER BY created_at DESC LIMIT ?", (engine, limit)
+        ).fetchall()
+        out = []
+        for r in rows:
+            try:
+                yt = json.loads(r["script_json"]).get("captions", {}).get("youtube", {})
+            except (TypeError, ValueError):
+                continue
+            out.append({"title": yt.get("title", ""), "hashtags": yt.get("hashtags", [])})
+        return out
+
     def add_video(self, video_id: str, engine: str, topic: str, topic_key: str, script: dict) -> None:
         ts = now_iso()
         with self.tx() as c:

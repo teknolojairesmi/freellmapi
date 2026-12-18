@@ -15,6 +15,17 @@ Kurallar:
 - Bu bir TEKNOLOJİ motoru senaryosudur: karakter, diyalog, aksiyon veya kamera alanı KULLANMA.
 - Instagram için tam 5 hashtag. TikTok için 3-5 hashtag. YouTube için 5-10 etiket ve #shorts.
 
+Başlık, açıklama ve hashtag kuralları (profesyonel içerik üreticisi kalitesinde):
+- YouTube başlığı merak uyandıran, tıklatan ama yanıltmayan bir cümle olsun (25-70 karakter).
+  Konuya uyan 1-2 dikkat çekici emoji kullan (örnek: 🔥 😱 🤯 👀 🚀 ⚡ 💡 🧠 📱 🤖).
+- "Test", "Deneme", "Video 1", "Başlık", "Örnek" gibi anlamsız veya geçici başlıklar ASLA kullanma.
+- Başlık, abartılı ama YALAN olmayan bir merak boşluğu açsın; videoda karşılığı olmayan iddia yazma.
+- YouTube açıklaması 2-3 cümle: konuyu özetlesin, izleyiciyi yoruma davet etsin, uygun yerde 1 emoji içersin.
+- Hashtagler konuya ÖZEL olsun: konunun kendisi (ürün, teknoloji, kavram) ve hedef kitle için seç.
+  Her platformda en az 2 hashtag yalnızca bu konuya ait olsun (örnek: #wifi7, #kuantumbilgisayar).
+  Genel etiketler (#shorts, #teknoloji) bunların YERİNE değil YANINA eklenir.
+- Daha önce kullanılan başlıkları ve aynı hashtag kombinasyonlarını tekrar etme (aşağıda listelenir).
+
 Sadece şu JSON yapısını döndür:
 {
   "topic": "kısa konu adı",
