@@ -89,7 +89,7 @@ def main(argv: list[str]) -> int:
             print("EKSİK - YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET / YOUTUBE_REFRESH_TOKEN boş; yükleme yapılmadı")
             return 3
         done = [v for v in ledger.videos() if v["video_path"] and Path(v["video_path"]).exists()
-                and v["status"] == "qc_passed"]
+                and v["status"] == "qc_passed" and v["engine"] == "tech" and (not args or v["id"] == args[0])]
         if not done:
             print("Kalite kontrolünden geçmiş test videosu yok; yükleme yapılmadı")
             return 1
