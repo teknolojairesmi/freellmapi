@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import pipeline, publisher, report, trends
+from . import google_auth, pipeline, publisher, report, trends
 from .config import Settings
 from .db import Ledger
 from .script import ScriptError, generate
@@ -24,8 +24,12 @@ def run_daily(settings: Settings, ledger: Ledger) -> dict:
             summary["skipped"].append("comedy: RUNWAY_API_KEY not configured")
             ledger.log("warn", "comedy skipped: Runway not configured")
             continue
-        if engine == "tech" and settings.tts_provider == "google" and not settings.google_tts_api_key:
-            summary["skipped"].append("tech: GOOGLE_TTS_API_KEY not configured")
+        if engine == "tech" and settings.tts_provider == "google" and not settings.tts_enabled:
+            summary["skipped"].append("tech: Google voice disabled (STUDIO_TTS_ENABLED)")
+            ledger.log("info", "tech skipped: Google voice disabled")
+            continue
+        if engine == "tech" and settings.tts_provider == "google" and not google_auth.configured(settings):
+            summary["skipped"].append("tech: Google TTS credentials not configured")
             ledger.log("warn", "tech skipped: Google TTS not configured")
             continue
         have = sum(1 for v in ledger.videos_created_on(day) if v["engine"] == engine)

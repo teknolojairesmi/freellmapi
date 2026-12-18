@@ -56,6 +56,11 @@ class Settings:
     # /v1/audio/speech; "espeak" is an offline robotic voice for pipeline tests only.
     tts_provider: str = field(default_factory=lambda: _env("STUDIO_TTS_PROVIDER", "google"))
     google_tts_api_key: str | None = field(default_factory=lambda: _env("GOOGLE_TTS_API_KEY"))
+    # Alternative to the API key: the service-account JSON itself (kept in memory only).
+    google_tts_credentials_json: str | None = field(default_factory=lambda: _env("GOOGLE_TTS_CREDENTIALS_JSON"))
+    # Master switch for real Google voice synthesis (billed per character after the
+    # free tier). Off by default; only the user turns it on (STUDIO_TTS_ENABLED=true).
+    tts_enabled: bool = field(default_factory=lambda: _flag("STUDIO_TTS_ENABLED", False))
     google_tts_voice: str = field(default_factory=lambda: _env("GOOGLE_TTS_VOICE", "tr-TR-Wavenet-E"))
     google_tts_rate: float = field(default_factory=lambda: float(_env("GOOGLE_TTS_SPEAKING_RATE", "1.08")))
     # USD per character after the free tier (WaveNet: 4M free chars/month, then $4 / 1M).

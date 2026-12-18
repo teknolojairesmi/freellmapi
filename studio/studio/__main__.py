@@ -1,6 +1,7 @@
 """Command line: python -m studio <command>
 
-  check                    read-only test of every integration (posts nothing, spends nothing)
+  check [--only a,b]       read-only test of integrations (posts nothing, spends nothing);
+                           names: ffmpeg, llm, google_tts, runway, metricool, safety
   add <script.json>        register a hand-written script (dedupe + cost estimate)
   generate <tech|comedy>   write a new script with the LLM and register it
   produce <video_id>       voice, sound, render and QC one video
@@ -36,14 +37,17 @@ def main(argv: list[str]) -> int:
 
     if cmd == "check":
         from .check import run
-        rows = run(s)
         annotate = "--annotate" in args
+        only = None
+        if "--only" in args:
+            only = args[args.index("--only") + 1].split(",")
+        rows = run(s, only)
         for r in rows:
             print(f"{r['status']:6} {r['integration']:28} {r['detail']}")
             if annotate:  # GitHub Actions annotation, readable from the PR checks
                 level = "notice" if r["status"] == "OK" else "warning"
                 print(f"::{level} title={r['integration']}::{r['status']} - {r['detail']}")
-        return 0 if all(r["status"] == "OK" for r in rows if r["integration"] != "Video barındırma (GitHub)") else 1
+        return 0 if all(r["status"] == "OK" for r in rows) else 1
     if cmd == "add":
         script = load_script(Path(args[0]))
         vid = pipeline.register(s, ledger, script)

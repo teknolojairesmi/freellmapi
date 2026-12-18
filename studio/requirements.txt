@@ -2,3 +2,6 @@
 numpy>=1.26
 Pillow>=10.0
 requests>=2.31
+# Only needed when Google TTS authenticates with a service-account JSON
+# (GOOGLE_TTS_CREDENTIALS_JSON) instead of an API key.
+google-auth>=2.30

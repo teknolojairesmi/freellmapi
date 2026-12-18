@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 import requests
 
+from . import google_auth
 from .config import Settings
 
 SR = 48000
@@ -117,9 +118,11 @@ class GoogleTTS:
     URL = "https://texttospeech.googleapis.com/v1beta1/text:synthesize"
 
     def __init__(self, settings: Settings):
-        if not settings.google_tts_api_key:
-            raise RuntimeError("GOOGLE_TTS_API_KEY is not set")
+        if not settings.tts_enabled:
+            raise RuntimeError("Google voice synthesis is disabled (STUDIO_TTS_ENABLED is not true); "
+                               "no request sent")
         self.s = settings
+        self.auth = google_auth.resolve(settings)
 
     def scene(self, narration: str) -> SceneVoice:
         ssml, chunks = _ssml_for_chunks(narration)
@@ -131,9 +134,9 @@ class GoogleTTS:
                             "speakingRate": self.s.google_tts_rate, "effectsProfileId": ["headphone-class-device"]},
             "enableTimePointing": ["SSML_MARK"],
         }
-        r = requests.post(self.URL, params={"key": self.s.google_tts_api_key}, json=body, timeout=60)
+        r = requests.post(self.URL, params=self.auth.params, headers=self.auth.headers, json=body, timeout=60)
         if r.status_code >= 400:
-            raise RuntimeError(f"Google TTS {r.status_code}: {r.text[:300]}")
+            raise RuntimeError(f"Google TTS HTTP {r.status_code}: {google_auth.mask(r.text[:300], self.s)}")
         data = r.json()
         audio = _decode_to_array(base64.b64decode(data["audioContent"]), ".wav")
         marks = {tp["markName"]: float(tp["timeSeconds"]) for tp in data.get("timepoints", [])}

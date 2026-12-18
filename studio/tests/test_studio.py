@@ -90,5 +90,39 @@ class PaidGuardTests(unittest.TestCase):
                 rw._budget(10)
 
 
+class GoogleTTSGuardTests(unittest.TestCase):
+    def _settings(self, **kw):
+        from studio.config import Settings
+        s = Settings()
+        s.tts_enabled = False
+        s.google_tts_api_key = None
+        s.google_tts_credentials_json = None
+        for k, v in kw.items():
+            setattr(s, k, v)
+        return s
+
+    def test_synthesis_refused_while_switch_off(self):
+        from studio.tts import GoogleTTS
+        with self.assertRaises(RuntimeError) as cm:
+            GoogleTTS(self._settings(google_tts_api_key="AIza-test"))
+        self.assertIn("disabled", str(cm.exception))
+
+    def test_check_reports_missing_without_network(self):
+        from studio.check import check_google_tts
+        self.assertEqual(check_google_tts(self._settings())["status"], "EKSİK")
+
+    def test_bad_service_account_json_is_reported_without_echo(self):
+        from studio.check import check_google_tts
+        secret = '{"type": "authorized_user", "client_secret": "SUPERSECRET"}'
+        row = check_google_tts(self._settings(google_tts_credentials_json=secret))
+        self.assertEqual(row["status"], "HATA")
+        self.assertNotIn("SUPERSECRET", row["detail"])
+
+    def test_mask_removes_secret(self):
+        from studio.google_auth import mask
+        s = self._settings(google_tts_api_key="AIzaSECRET")
+        self.assertEqual(mask("bad key AIzaSECRET", s), "bad key ***")
+
+
 if __name__ == "__main__":
     unittest.main()

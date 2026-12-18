@@ -1,10 +1,15 @@
-"""Read-only health check of every integration. Sends nothing, posts nothing, spends nothing."""
+"""Read-only health check of every integration. Sends nothing, posts nothing, spends nothing.
+
+Each integration has its own function so CI can run them as separate steps,
+each step receiving only its own secret:  python -m studio check --only google_tts
+"""
 from __future__ import annotations
 
 import shutil
 
 import requests
 
+from . import google_auth
 from .config import Settings
 
 OK, MISSING, FAIL = "OK", "EKSİK", "HATA"
@@ -14,82 +19,124 @@ def _row(name: str, status: str, detail: str) -> dict:
     return {"integration": name, "status": status, "detail": detail}
 
 
-def run(s: Settings) -> list[dict]:
-    rows = []
-    if shutil.which("ffmpeg"):
-        rows.append(_row("ffmpeg", OK, shutil.which("ffmpeg")))
-    else:
-        rows.append(_row("ffmpeg", MISSING, "kurulu değil (bağlantı testinde gerekmez)"))
+def _mask(text: str, *secrets: str | None) -> str:
+    for sec in secrets:
+        if sec:
+            text = text.replace(sec, "***")
+    return text
 
-    # Script model: GET /models (free).
+
+def check_ffmpeg(s: Settings) -> dict:
+    path = shutil.which("ffmpeg")
+    return _row("ffmpeg", OK, path) if path else _row("ffmpeg", MISSING, "kurulu değil (bağlantı testinde gerekmez)")
+
+
+def check_llm(s: Settings) -> dict:
+    """GET /models: free on every OpenAI-compatible API."""
     if not s.llm_base_url:
-        rows.append(_row("Senaryo modeli", MISSING, "STUDIO_LLM_BASE_URL boş"))
-    else:
-        try:
-            h = {"Authorization": f"Bearer {s.llm_api_key}"} if s.llm_api_key else {}
-            r = requests.get(s.llm_base_url.rstrip("/") + "/models", headers=h, timeout=20)
-            rows.append(_row("Senaryo modeli", OK if r.ok else FAIL, f"HTTP {r.status_code}"))
-        except requests.RequestException as exc:
-            rows.append(_row("Senaryo modeli", FAIL, str(exc)[:200]))
+        return _row("Senaryo modeli", MISSING, "STUDIO_LLM_BASE_URL boş")
+    try:
+        h = {"Authorization": f"Bearer {s.llm_api_key}"} if s.llm_api_key else {}
+        r = requests.get(s.llm_base_url.rstrip("/") + "/models", headers=h, timeout=20)
+        return _row("Senaryo modeli", OK if r.ok else FAIL, f"GET /models HTTP {r.status_code}")
+    except requests.RequestException as exc:
+        return _row("Senaryo modeli", FAIL, type(exc).__name__)
 
-    # Google TTS: list Turkish voices (free call, no characters billed).
-    if not s.google_tts_api_key:
-        rows.append(_row("Google TTS", MISSING, "GOOGLE_TTS_API_KEY boş"))
-    else:
-        try:
-            r = requests.get("https://texttospeech.googleapis.com/v1/voices", params={
-                "languageCode": "tr-TR", "key": s.google_tts_api_key}, timeout=20)
-            if r.ok:
-                names = [v["name"] for v in r.json().get("voices", [])]
-                found = s.google_tts_voice in names
-                rows.append(_row("Google TTS", OK if found else FAIL,
-                                 f"{len(names)} Türkçe ses; {s.google_tts_voice} {'var' if found else 'YOK'}"))
-            else:
-                rows.append(_row("Google TTS", FAIL, f"HTTP {r.status_code}: {r.text[:200]}"))
-        except requests.RequestException as exc:
-            rows.append(_row("Google TTS", FAIL, str(exc)[:200]))
 
-    # Runway: organization endpoint returns the credit balance (free).
+def check_google_tts(s: Settings) -> dict:
+    """voices.list: lists voices, synthesises nothing; TTS bills only synthesised characters."""
+    name = "Google TTS"
+    if not google_auth.configured(s):
+        return _row(name, MISSING, "GOOGLE_TTS_API_KEY veya GOOGLE_TTS_CREDENTIALS_JSON boş")
+    try:
+        auth = google_auth.resolve(s)
+    except google_auth.GoogleAuthError as exc:
+        return _row(name, FAIL, str(exc))
+    try:
+        r = requests.get("https://texttospeech.googleapis.com/v1/voices", params={"languageCode": "tr-TR", **auth.params},
+                         headers=auth.headers, timeout=20)
+    except requests.RequestException as exc:
+        return _row(name, FAIL, type(exc).__name__)
+    switch = f"gerçek ses üretimi {'AÇIK' if s.tts_enabled else 'KAPALI'}"
+    if r.ok:
+        voices = r.json().get("voices", [])
+        names = sorted(v["name"] for v in voices)
+        has = s.google_tts_voice in names
+        wavenet = sum(1 for n in names if "Wavenet" in n)
+        return _row(name, OK if has else FAIL,
+                    f"GET /v1/voices HTTP {r.status_code} (ücretsiz), yöntem {auth.describe()}; "
+                    f"{len(names)} Türkçe ses ({wavenet} WaveNet); {s.google_tts_voice} {'mevcut' if has else 'YOK'}; {switch}")
+    # Common cases explained without echoing anything secret.
+    reason = ""
+    body = r.text
+    if "SERVICE_DISABLED" in body or "has not been used in project" in body:
+        reason = "Text-to-Speech API projede etkin değil"
+    elif "BILLING_DISABLED" in body or "billing" in body.lower():
+        reason = "projede faturalandırma etkin değil (ücretsiz kota için bile gerekli)"
+    elif r.status_code in (400, 403) and ("API key not valid" in body or "API_KEY_INVALID" in body):
+        reason = "API anahtarı geçersiz"
+    elif "API_KEY_SERVICE_BLOCKED" in body or "are blocked" in body:
+        reason = "API anahtarı Text-to-Speech için kısıtlanmamış/engellenmiş"
+    detail = f"GET /v1/voices HTTP {r.status_code}" + (f": {reason}" if reason else "")
+    if not reason:
+        detail += ": " + google_auth.mask(body[:160], s)
+    return _row(name, FAIL, detail)
+
+
+def check_runway(s: Settings) -> dict:
+    """GET /v1/organization: authentication + credit balance, free."""
     if not s.runway_api_key:
-        rows.append(_row("Runway", MISSING, "RUNWAY_API_KEY boş"))
-    elif not s.runway_api_key.startswith("key_"):
-        # Describe the shape only; never print the value.
-        rows.append(_row("Runway", FAIL, f"RUNWAY_API_KEY dolu ({len(s.runway_api_key)} karakter) ama 'key_' ile "
-                         "başlamıyor; Runway API anahtarı 'key_' ile başlar. Yanlış değer kopyalanmış olabilir"))
-    else:
-        try:
-            r = requests.get("https://api.dev.runwayml.com/v1/organization", timeout=20, headers={
-                "Authorization": f"Bearer {s.runway_api_key}", "X-Runway-Version": "2024-11-06"})
-            if r.ok:
-                credits = r.json().get("creditBalance")
-                rows.append(_row("Runway", OK, f"GET /v1/organization HTTP {r.status_code} (ücretsiz); "
-                                 f"kredi bakiyesi {credits}; günlük sınır {s.runway_daily_credit_cap}; "
-                                 f"ücretli üretim {'AÇIK' if s.paid_generation else 'KAPALI'}"))
-            else:
-                # Server error text never contains our key, but trim and mask defensively.
-                msg = r.text[:200].replace(s.runway_api_key, "***")
-                rows.append(_row("Runway", FAIL, f"GET /v1/organization HTTP {r.status_code}: {msg}"))
-        except requests.RequestException as exc:
-            rows.append(_row("Runway", FAIL, type(exc).__name__))
+        return _row("Runway", MISSING, "RUNWAY_API_KEY boş")
+    if not s.runway_api_key.startswith("key_"):
+        return _row("Runway", FAIL, f"RUNWAY_API_KEY dolu ({len(s.runway_api_key)} karakter) ama 'key_' ile "
+                    "başlamıyor; yanlış değer kopyalanmış olabilir")
+    try:
+        r = requests.get("https://api.dev.runwayml.com/v1/organization", timeout=20, headers={
+            "Authorization": f"Bearer {s.runway_api_key}", "X-Runway-Version": "2024-11-06"})
+    except requests.RequestException as exc:
+        return _row("Runway", FAIL, type(exc).__name__)
+    if r.ok:
+        return _row("Runway", OK, f"GET /v1/organization HTTP {r.status_code} (ücretsiz); kredi bakiyesi "
+                    f"{r.json().get('creditBalance')}; günlük sınır {s.runway_daily_credit_cap}; ücretli üretim "
+                    f"{'AÇIK' if s.paid_generation else 'KAPALI'}")
+    return _row("Runway", FAIL, f"GET /v1/organization HTTP {r.status_code}: {_mask(r.text[:200], s.runway_api_key)}")
 
-    # Metricool: list brands (read-only).
+
+def check_metricool(s: Settings) -> dict:
+    """List brands: read-only."""
+    name = "Metricool API"
     if not (s.metricool_token and s.metricool_user_id):
-        rows.append(_row("Metricool API", MISSING, "METRICOOL_USER_TOKEN / METRICOOL_USER_ID boş"))
-    else:
-        from .metricool import Metricool, MetricoolError
-        try:
-            brands = Metricool.from_settings(s).brands()
-            data = brands.get("data", brands) if isinstance(brands, dict) else brands
-            n = len(data) if isinstance(data, list) else "?"
-            detail = f"{n} marka"
-            if not s.metricool_blog_id:
-                detail += "; METRICOOL_BLOG_ID boş"
-            rows.append(_row("Metricool API", OK if s.metricool_blog_id else MISSING, detail))
-        except MetricoolError as exc:
-            rows.append(_row("Metricool API", FAIL, str(exc)[:200]))
+        return _row(name, MISSING, "METRICOOL_USER_TOKEN / METRICOOL_USER_ID boş")
+    from .metricool import Metricool, MetricoolError
+    try:
+        brands = Metricool.from_settings(s).brands()
+    except MetricoolError as exc:
+        return _row(name, FAIL, _mask(str(exc)[:200], s.metricool_token))
+    data = brands.get("data", brands) if isinstance(brands, dict) else brands
+    n = len(data) if isinstance(data, list) else "?"
+    if not s.metricool_blog_id:
+        return _row(name, MISSING, f"{n} marka; METRICOOL_BLOG_ID boş")
+    return _row(name, OK, f"GET /v2/settings/brands başarılı; {n} marka")
 
-    rows.append(_row("Video barındırma (GitHub)", OK if s.github_token else MISSING,
-                     "GITHUB_TOKEN var" if s.github_token else "GitHub Actions içinde otomatik gelir"))
-    rows.append(_row("Güvenlik", OK, f"dry_run={s.dry_run}, auto_publish={s.auto_publish}, "
-                     f"paid_generation={s.paid_generation}"))
-    return rows
+
+def check_safety(s: Settings) -> dict:
+    return _row("Güvenlik", OK, f"dry_run={s.dry_run}, auto_publish={s.auto_publish}, "
+                f"paid_generation={s.paid_generation}, tts_enabled={s.tts_enabled}")
+
+
+CHECKS = {
+    "ffmpeg": check_ffmpeg,
+    "llm": check_llm,
+    "google_tts": check_google_tts,
+    "runway": check_runway,
+    "metricool": check_metricool,
+    "safety": check_safety,
+}
+
+
+def run(s: Settings, only: list[str] | None = None) -> list[dict]:
+    names = only or list(CHECKS)
+    unknown = [n for n in names if n not in CHECKS]
+    if unknown:
+        raise ValueError(f"unknown check(s): {', '.join(unknown)}; choose from {', '.join(CHECKS)}")
+    return [CHECKS[n](s) for n in names]

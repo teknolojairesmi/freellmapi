@@ -1,8 +1,9 @@
 name: Studio connection check
 
 # Read-only: confirms each studio secret is present and the service answers.
-# It never generates media, never posts, never spends credits, and never prints
-# a secret value (GitHub also masks secrets in logs automatically).
+# It never generates media or audio, never posts, never spends credits, and never
+# prints a secret value (GitHub also masks secrets in logs automatically).
+# Each integration is its own step and receives only its own secrets.
 on:
   push:
     paths:
@@ -20,6 +21,13 @@ jobs:
     defaults:
       run:
         working-directory: studio
+    env:
+      STUDIO_DATA_DIR: ${{ runner.temp }}/studio
+      # Paid switches are read from repository variables and default to off.
+      STUDIO_PAID_GENERATION: ${{ vars.STUDIO_PAID_GENERATION || 'false' }}
+      STUDIO_TTS_ENABLED: ${{ vars.STUDIO_TTS_ENABLED || 'false' }}
+      RUNWAY_DAILY_CREDIT_CAP: ${{ vars.RUNWAY_DAILY_CREDIT_CAP || '0' }}
+      GOOGLE_TTS_VOICE: ${{ vars.GOOGLE_TTS_VOICE || 'tr-TR-Wavenet-E' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -33,17 +41,29 @@ jobs:
       - name: Unit tests
         run: python -m unittest discover -s tests
 
-      - name: Connection check (read-only)
+      - name: Safety switches
+        run: python -m studio check --only safety --annotate
+
+      - name: Runway connection (free GET /v1/organization)
         env:
-          STUDIO_DATA_DIR: ${{ runner.temp }}/studio
-          # Secrets are passed only to this step, as environment variables.
           RUNWAY_API_KEY: ${{ secrets.RUNWAY_API_KEY }}
+        run: python -m studio check --only runway --annotate || true
+
+      - name: Google TTS connection (free GET /v1/voices, no synthesis)
+        env:
           GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
+          GOOGLE_TTS_CREDENTIALS_JSON: ${{ secrets.GOOGLE_TTS_CREDENTIALS_JSON }}
+        run: python -m studio check --only google_tts --annotate || true
+
+      - name: Metricool connection (read-only brand list)
+        env:
           METRICOOL_USER_TOKEN: ${{ secrets.METRICOOL_USER_TOKEN }}
           METRICOOL_USER_ID: ${{ secrets.METRICOOL_USER_ID }}
           METRICOOL_BLOG_ID: ${{ secrets.METRICOOL_BLOG_ID }}
+        run: python -m studio check --only metricool --annotate || true
+
+      - name: Script model connection (free GET /models)
+        env:
           STUDIO_LLM_BASE_URL: ${{ secrets.STUDIO_LLM_BASE_URL }}
           STUDIO_LLM_API_KEY: ${{ secrets.STUDIO_LLM_API_KEY }}
-          RUNWAY_DAILY_CREDIT_CAP: ${{ vars.RUNWAY_DAILY_CREDIT_CAP || '0' }}
-          STUDIO_PAID_GENERATION: ${{ vars.STUDIO_PAID_GENERATION || 'false' }}
-        run: python -m studio check --annotate || true
+        run: python -m studio check --only llm --annotate || true
