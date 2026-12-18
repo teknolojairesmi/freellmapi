@@ -152,8 +152,19 @@ def check_youtube(s: Settings) -> dict:
         if not r.ok:
             return _row(name, FAIL, f"channels.list HTTP {r.status_code}")
         items = r.json().get("items") or []
-        return _row(name, OK if items else FAIL,
-                    f"kanal: {items[0]['snippet']['title']}" if items else "bu hesapta YouTube kanalı yok")
+        if not items:
+            return _row(name, FAIL, "bu hesapta YouTube kanalı yok")
+        # Reading the channel works with a read-only token; uploading needs the
+        # youtube.upload (or full youtube) scope, so check the token's scopes too.
+        info = requests.get("https://oauth2.googleapis.com/tokeninfo", params={"access_token": tok}, timeout=20)
+        scopes = set((info.json().get("scope") or "").split()) if info.ok else set()
+        can_upload = bool(scopes & {"https://www.googleapis.com/auth/youtube.upload",
+                                    "https://www.googleapis.com/auth/youtube"})
+        title = items[0]["snippet"]["title"]
+        if not can_upload:
+            return _row(name, FAIL, f"kanal: {title}; ama YOUTUBE_REFRESH_TOKEN video yükleme iznine "
+                                    "(youtube.upload) sahip değil, token yeniden alınmalı")
+        return _row(name, OK, f"kanal: {title}; video yükleme izni var")
     except platforms.PlatformError as exc:
         return _row(name, FAIL, str(exc)[:200])
     except requests.RequestException as exc:
