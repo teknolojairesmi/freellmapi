@@ -35,6 +35,14 @@ class ScriptError(ValueError):
     pass
 
 
+class ScriptUnavailable(ScriptError):
+    """The model service is down or busy: stop asking for more scripts today."""
+
+
+class ScriptTimeout(ScriptUnavailable):
+    """The request reached the model but no answer came in time: it may still count."""
+
+
 def slugify(text: str, max_len: int = 40) -> str:
     table = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
     text = unicodedata.normalize("NFKD", text.translate(table)).encode("ascii", "ignore").decode()
@@ -167,7 +175,13 @@ def _chat(settings: Settings, system: str, user: str) -> str:
         try:
             r = requests.post(settings.llm_base_url.rstrip("/") + "/chat/completions", json=body, headers=headers,
                               timeout=180)
-        except requests.RequestException as exc:
+        except (requests.exceptions.InvalidURL, requests.exceptions.MissingSchema,
+                requests.exceptions.InvalidSchema) as exc:
+            raise ScriptError(f"script model address is invalid ({type(exc).__name__}); not retried") from exc
+        except requests.exceptions.ReadTimeout as exc:
+            # The server may still be writing the answer: never send the same request twice.
+            raise ScriptTimeout("script model did not answer within 180 s; not retried") from exc
+        except requests.RequestException as exc:  # connection never made: safe to retry
             last = type(exc).__name__
             continue
         if r.status_code in (429, 500, 502, 503, 504):
@@ -175,7 +189,7 @@ def _chat(settings: Settings, system: str, user: str) -> str:
             continue
         r.raise_for_status()
         return r.json()["choices"][0]["message"]["content"]
-    raise ScriptError(f"script model unavailable after 4 tries ({last})")
+    raise ScriptUnavailable(f"script model unavailable after 4 tries ({last})")
 
 
 def _extract_json(text: str) -> dict[str, Any]:
@@ -188,8 +202,8 @@ def _extract_json(text: str) -> dict[str, Any]:
     return json.loads(text[start:end + 1])
 
 
-def _count_call(settings: Settings, ledger: Any) -> None:
-    """Free-quota guard: at most STUDIO_LLM_MAX_CALLS_PER_DAY script calls per engine."""
+def _check_calls(settings: Settings, ledger: Any) -> None:
+    """Free-quota guard: at most STUDIO_LLM_MAX_CALLS_PER_DAY answered script calls per engine."""
     if ledger is None:
         return
     from datetime import datetime, timezone
@@ -197,7 +211,12 @@ def _count_call(settings: Settings, ledger: Any) -> None:
     used = ledger.day_units("llm", day)
     if used >= settings.llm_max_calls_per_day:
         raise ScriptError(f"daily script-call limit reached ({int(used)}/{settings.llm_max_calls_per_day})")
-    ledger.add_cost("llm", 1, "request", 0.0)
+
+
+def _record_call(ledger: Any) -> None:
+    """Count a call only once the model actually answered (failed requests use no quota)."""
+    if ledger is not None:
+        ledger.add_cost("llm", 1, "request", 0.0)
 
 
 def generate(settings: Settings, engine: str, avoid_topics: list[str], trend_notes: str = "",
@@ -211,8 +230,14 @@ def generate(settings: Settings, engine: str, avoid_topics: list[str], trend_not
     )
     last: list[str] = []
     for _ in range(attempts):
-        _count_call(settings, ledger)
-        script = _extract_json(_chat(settings, system, user))
+        _check_calls(settings, ledger)
+        try:
+            answer = _chat(settings, system, user)
+        except ScriptTimeout:
+            _record_call(ledger)  # the model may have worked on it: count it, stay under the limit
+            raise
+        _record_call(ledger)
+        script = _extract_json(answer)
         script["engine"] = engine
         last = validate(script, engine)
         if not last:
