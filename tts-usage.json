@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 15113,
+  "chars": 16949,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -54,6 +54,12 @@
     "at": "2026-12-18T18:49:31+00:00",
     "chars": 1800,
     "source": "tech:20261218-tech-01-yapay-zeka-parcalanmis-belgeleri",
+    "run": "50364034472"
+   },
+   {
+    "at": "2026-12-18T18:51:37+00:00",
+    "chars": 1836,
+    "source": "tech:20261218-tech-02-anthropic-biyolojik-kesif-devrim",
     "run": "50364034472"
    }
   ]
