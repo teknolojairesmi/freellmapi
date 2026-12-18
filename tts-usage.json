@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 13313,
+  "chars": 15113,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -49,6 +49,12 @@
     "chars": 1453,
     "source": "tech:20261218-tech-02-wi-fi-7-neden-daha-hizli",
     "run": "50363105435"
+   },
+   {
+    "at": "2026-12-18T18:49:31+00:00",
+    "chars": 1800,
+    "source": "tech:20261218-tech-01-yapay-zeka-parcalanmis-belgeleri",
+    "run": "50364034472"
    }
   ]
  }
