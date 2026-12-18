@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 8543,
+  "chars": 10310,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -31,6 +31,12 @@
     "chars": 1759,
     "source": "tech:20261218-tech-04-akilli-saatler-sifrenizi-cozebil",
     "run": "50358494215"
+   },
+   {
+    "at": "2026-12-18T18:41:54+00:00",
+    "chars": 1767,
+    "source": "tech:20261218-tech-01-telefonlardaki-yapay-zeka-cipi-n",
+    "run": "50363105435"
    }
   ]
  }
