@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import storage
+from . import gh_secrets, platforms, storage
 from .config import Settings
 from .db import Ledger
 from .metricool import Metricool, MetricoolError, build_payload, parse_post
@@ -94,6 +94,195 @@ def _queued(ledger: Ledger, video_id: str, reason: str) -> dict:
 
 def publish_video(settings: Settings, ledger: Ledger, video_id: str, private_test: bool = False,
                   when: str | None = None) -> dict:
+    if settings.publisher == "direct":
+        return _publish_direct(settings, ledger, video_id, when)
+    return _publish_metricool(settings, ledger, video_id, private_test, when)
+
+
+# ---------------------------------------------------------------------------
+# Direct publishing through the platforms' official APIs (default since 2026-12-18)
+# ---------------------------------------------------------------------------
+# Row states: queued (waiting for its slot) -> scheduled (YouTube holds it until
+# publishAt, or TikTok is still processing) -> published; error (failed before
+# anything went out, retried up to MAX_ATTEMPTS) -> gave_up; uncertain (the
+# publish call may have gone through: never retried automatically, the report
+# asks the user to look, so a video can never be posted twice).
+SCHEDULED_AT_UPLOAD = {"youtube"}       # the platform itself publishes at the slot time
+DONE_STATES = ("scheduled", "published", "uncertain", "gave_up")
+
+
+def _local_file(settings: Settings, v) -> Path:
+    if v["video_path"] and Path(v["video_path"]).exists():
+        return Path(v["video_path"])
+    if not v["public_url"]:
+        raise platforms.PlatformError("video file is not on this runner and has no archived copy yet")
+    import requests
+    dst = settings.data_dir / "cache" / f"{v['id']}.mp4"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if not dst.exists():
+        with requests.get(v["public_url"], stream=True, timeout=300) as r:
+            if r.status_code != 200:
+                raise platforms.PlatformError(f"cannot download archived video: HTTP {r.status_code}")
+            with dst.open("wb") as f:
+                for chunk in r.iter_content(1 << 20):
+                    f.write(chunk)
+    return dst
+
+
+def _public_url(settings: Settings, ledger: Ledger, v) -> str:
+    if v["public_url"]:
+        return v["public_url"]
+    url = storage.publish_file(settings, Path(v["video_path"]), f"{v['id']}.mp4")
+    ledger.update_video(v["id"], public_url=url)
+    return url
+
+
+def _send(settings: Settings, ledger: Ledger, video_id: str, platform: str) -> str:
+    """Make one real publish call for a claimed row and record the outcome."""
+    v = ledger.get_video(video_id)
+    row = ledger.get_post(video_id, platform)
+    script = json.loads(v["script_json"])
+    cap = script["captions"][platform]
+    attempts = row["attempts"] + 1
+    ledger.update_post(video_id, platform, status="pending", attempts=attempts)
+    try:
+        if platform == "youtube":
+            out = platforms.youtube_upload(settings, _local_file(settings, v), cap, row["caption"],
+                                           row["scheduled_for"])
+        elif platform == "instagram":
+            out = platforms.instagram_publish(settings, _public_url(settings, ledger, v), row["caption"])
+        elif platform == "tiktok":
+            out = platforms.tiktok_publish(settings, _local_file(settings, v), row["caption"], v["duration_s"] or 60)
+            _keep_tiktok_token(settings, ledger, out.pop("new_refresh_token", None))
+        else:
+            raise platforms.PlatformError(f"unknown platform {platform}")
+    except platforms.UncertainError as exc:
+        ledger.update_post(video_id, platform, status="uncertain", last_error=str(exc)[:1000])
+        ledger.log("error", f"{platform}: sonuç belirsiz, otomatik tekrar YOK (çift gönderi riski): {exc}", video_id)
+        return "uncertain"
+    except (platforms.PlatformError, storage.StorageError, OSError) as exc:
+        status = "gave_up" if attempts >= MAX_ATTEMPTS else "error"
+        ledger.update_post(video_id, platform, status=status, last_error=str(exc)[:1000])
+        ledger.log("error", f"{platform} yayın hatası (deneme {attempts}/{MAX_ATTEMPTS}): {exc}", video_id)
+        return status
+    ledger.update_post(video_id, platform, status=out["status"], metricool_post_id=out["id"],
+                       public_link=out.get("link"), detailed_status=out.get("privacy") or out["status"],
+                       last_error=None)
+    ledger.log("info", f"{platform}: {out['status']}", video_id, {"id": out["id"]})
+    return out["status"]
+
+
+def _refresh_video_status(settings: Settings, ledger: Ledger, video_id: str) -> None:
+    rows = [ledger.get_post(video_id, pl) for pl in settings.platforms]
+    rows = [r for r in rows if r]
+    if rows and all(r["status"] == "published" for r in rows) and len(rows) == len(settings.platforms):
+        ledger.update_video(video_id, status="published")
+    elif rows:
+        ledger.update_video(video_id, status="scheduled")
+
+
+def _publish_direct(settings: Settings, ledger: Ledger, video_id: str, when: str | None = None) -> dict:
+    v = ledger.get_video(video_id)
+    if settings.engine and v["engine"] != settings.engine:
+        raise ValueError(f"{video_id} belongs to engine '{v['engine']}', this run is '{settings.engine}'")
+    script = json.loads(v["script_json"])
+    result: dict = {"video_id": video_id, "platforms": {}}
+    ready = [pl for pl in settings.platforms if platforms.configured(settings, pl)]
+    if not ready and not settings.dry_run:
+        return _queued(ledger, video_id, "hiçbir platformun resmî API bağlantısı yok")
+    for platform in settings.platforms:
+        existing = ledger.get_post(video_id, platform)
+        if existing:
+            result["platforms"][platform] = f"already {existing['status']}"
+            continue
+        if platform not in script["captions"]:
+            ledger.log("warn", f"{platform}: no caption in script, not posted", video_id)
+            result["platforms"][platform] = "skipped (no caption)"
+            continue
+        if platform not in ready and not settings.dry_run:
+            result["platforms"][platform] = "waiting (no API connection yet)"
+            continue
+        when = when or next_slot(settings, ledger, v["engine"])
+        caption = render_caption(platform, script["captions"][platform])
+        if not ledger.claim_post(video_id, platform, caption, when):
+            result["platforms"][platform] = "skipped (duplicate)"
+            continue
+        if settings.dry_run:
+            ledger.update_post(video_id, platform, status="dry_run")
+            result["platforms"][platform] = f"dry_run {when}"
+            continue
+        ledger.update_post(video_id, platform, status="queued")
+        if platform in SCHEDULED_AT_UPLOAD:
+            result["platforms"][platform] = f"{_send(settings, ledger, video_id, platform)} {when}"
+        else:
+            result["platforms"][platform] = f"queued for {when}"
+    if not settings.dry_run:
+        _refresh_video_status(settings, ledger, video_id)
+    return result
+
+
+def run_due(settings: Settings, ledger: Ledger, grace: timedelta = timedelta(minutes=3)) -> list[dict]:
+    """Publish every claimed post whose slot time has come (run at 12, 16, 20, 21)."""
+    tz = ZoneInfo(settings.timezone)
+    now = datetime.now(tz)
+    out = []
+    for p in ledger.posts():
+        if p["status"] not in ("queued", "error") or not p["scheduled_for"]:
+            continue
+        if settings.engine:
+            v = ledger.get_video(p["video_id"])
+            if not v or v["engine"] != settings.engine:
+                continue
+        if datetime.fromisoformat(p["scheduled_for"]).replace(tzinfo=tz) > now + grace:
+            continue
+        if not platforms.configured(settings, p["platform"]):
+            continue
+        if p["status"] == "error" and p["attempts"] >= MAX_ATTEMPTS:
+            ledger.update_post(p["video_id"], p["platform"], status="gave_up")
+            continue
+        status = _send(settings, ledger, p["video_id"], p["platform"])
+        _refresh_video_status(settings, ledger, p["video_id"])
+        out.append({"video_id": p["video_id"], "platform": p["platform"], "status": status})
+    return out
+
+
+def _keep_tiktok_token(settings: Settings, ledger: Ledger, new_token: str | None) -> None:
+    if not new_token or new_token == settings.tiktok_refresh_token:
+        return
+    try:
+        gh_secrets.store(settings, "TIKTOK_REFRESH_TOKEN", new_token)
+        settings.tiktok_refresh_token = new_token
+        ledger.log("info", "TikTok yenileme anahtarı GitHub secret'ına kaydedildi")
+    except gh_secrets.SecretStoreError as exc:
+        ledger.log("error", f"TikTok yeni yenileme anahtarı verdi ama kaydedilemedi: {exc}")
+
+
+def maintain_tokens(settings: Settings, ledger: Ledger) -> list[str]:
+    """Renew the Instagram token weekly (it expires after 60 days)."""
+    notes = []
+    if settings.instagram_token:
+        last = ledger.get_setting("ig_token_renewed_at") or ledger.get_setting("ig_token_seen_at")
+        today = datetime.now(ZoneInfo(settings.timezone)).date()
+        if not last:
+            ledger.set_setting("ig_token_seen_at", today.isoformat())
+            last = today.isoformat()
+        age = (today - datetime.fromisoformat(last).date()).days
+        if age >= 7 and gh_secrets.available(settings):
+            try:
+                token, _ = platforms.instagram_refresh(settings)
+                gh_secrets.store(settings, "INSTAGRAM_ACCESS_TOKEN", token)
+                settings.instagram_token = token
+                ledger.set_setting("ig_token_renewed_at", today.isoformat())
+                notes.append("Instagram anahtarı yenilendi")
+            except (platforms.PlatformError, gh_secrets.SecretStoreError) as exc:
+                ledger.log("error", f"Instagram anahtarı yenilenemedi: {exc}")
+        elif age >= 50:
+            ledger.log("error", f"Instagram anahtarı {age} günlük; 60. günde geçersiz olur, yenilenmeli")
+    return notes
+
+
+def _publish_metricool(settings: Settings, ledger: Ledger, video_id: str, private_test: bool = False,
+                       when: str | None = None) -> dict:
     v = ledger.get_video(video_id)
     script = json.loads(v["script_json"])
     result: dict = {"video_id": video_id, "platforms": {}}
@@ -185,8 +374,9 @@ def publish_ready(settings: Settings, ledger: Ledger, video_id: str | None = Non
     todo = list(ledger.videos("approved"))
     if auto_mode(settings, ledger):
         todo += list(ledger.videos("qc_passed"))
-    # Videos already scheduled whose post failed on some platform: controlled retry.
-    for v in ledger.videos("scheduled"):
+    # Videos already scheduled whose post failed on some platform: controlled retry
+    # (Metricool path; the direct path retries in run_due).
+    for v in (ledger.videos("scheduled") if settings.publisher == "metricool" else []):
         rows = [ledger.get_post(v["id"], pl) for pl in settings.platforms]
         if any(r and r["status"] == "error" for r in rows):
             todo.append(v)
@@ -196,6 +386,8 @@ def publish_ready(settings: Settings, ledger: Ledger, video_id: str | None = Non
 
 
 def sync_status(settings: Settings, ledger: Ledger) -> list[dict]:
+    if settings.publisher == "direct":
+        return _sync_direct(settings, ledger)
     client = Metricool.from_settings(settings)
     out = []
     for p in ledger.posts("scheduled"):
@@ -217,4 +409,28 @@ def sync_status(settings: Settings, ledger: Ledger) -> list[dict]:
         rows = [r for r in rows if r]
         if rows and all(r["status"] == "published" for r in rows):
             ledger.update_video(v["id"], status="published")
+    return out
+
+
+def _sync_direct(settings: Settings, ledger: Ledger) -> list[dict]:
+    out = []
+    for p in ledger.posts("scheduled"):
+        if not p["metricool_post_id"] or not platforms.configured(settings, p["platform"]):
+            continue
+        try:
+            if p["platform"] == "youtube":
+                status = platforms.youtube_status(settings, p["metricool_post_id"])
+            elif p["platform"] == "tiktok":
+                status = platforms.tiktok_status(settings, p["metricool_post_id"])
+            else:
+                continue
+        except platforms.PlatformError as exc:
+            ledger.log("warn", f"status check failed: {exc}", p["video_id"])
+            continue
+        if status != p["status"]:
+            ledger.update_post(p["video_id"], p["platform"], status=status)
+            if status == "error":
+                ledger.log("error", f"{p['platform']} yayını platformda başarısız oldu", p["video_id"])
+            _refresh_video_status(settings, ledger, p["video_id"])
+        out.append({"video_id": p["video_id"], "platform": p["platform"], "status": status})
     return out

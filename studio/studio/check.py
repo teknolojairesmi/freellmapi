@@ -139,9 +139,78 @@ def check_metricool(s: Settings) -> dict:
     return _row(name, OK, f"GET /v2/settings/brands başarılı; {n} marka")
 
 
+def check_youtube(s: Settings) -> dict:
+    """Token refresh + channels.list(mine): reads the channel name, uploads nothing."""
+    from . import platforms
+    name = "YouTube (resmî API)"
+    if not platforms.configured(s, "youtube"):
+        return _row(name, MISSING, "YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET / YOUTUBE_REFRESH_TOKEN boş")
+    try:
+        tok = platforms.youtube_token(s)
+        r = requests.get("https://www.googleapis.com/youtube/v3/channels", timeout=20,
+                         params={"part": "snippet", "mine": "true"}, headers={"Authorization": f"Bearer {tok}"})
+        if not r.ok:
+            return _row(name, FAIL, f"channels.list HTTP {r.status_code}")
+        items = r.json().get("items") or []
+        return _row(name, OK if items else FAIL,
+                    f"kanal: {items[0]['snippet']['title']}" if items else "bu hesapta YouTube kanalı yok")
+    except platforms.PlatformError as exc:
+        return _row(name, FAIL, str(exc)[:200])
+    except requests.RequestException as exc:
+        return _row(name, FAIL, type(exc).__name__)
+
+
+def check_instagram(s: Settings) -> dict:
+    """GET /me and the 24-hour publishing limit: reads only."""
+    from . import platforms
+    name = "Instagram (resmî API)"
+    if not platforms.configured(s, "instagram"):
+        return _row(name, MISSING, "INSTAGRAM_ACCESS_TOKEN boş")
+    try:
+        base = f"{platforms.IG_HOST}/{s.instagram_api_version}"
+        r = requests.get(f"{base}/me", timeout=20, params={"fields": "user_id,username,account_type",
+                                                          "access_token": s.instagram_token})
+        if not r.ok:
+            return _row(name, FAIL, _mask(f"/me HTTP {r.status_code} {r.text[:150]}", s.instagram_token))
+        me = r.json()
+        lim = requests.get(f"{base}/{me.get('user_id')}/content_publishing_limit", timeout=20,
+                           params={"fields": "quota_usage,config", "access_token": s.instagram_token})
+        used = ""
+        if lim.ok and lim.json().get("data"):
+            d = lim.json()["data"][0]
+            used = f", son 24 saatte {d.get('quota_usage', 0)}/{(d.get('config') or {}).get('quota_total', 100)} gönderi"
+        return _row(name, OK, f"@{me.get('username')} ({me.get('account_type', '?')}){used}")
+    except requests.RequestException as exc:
+        return _row(name, FAIL, type(exc).__name__)
+
+
+def check_tiktok(s: Settings) -> dict:
+    """Token refresh + creator_info: shows which privacy levels TikTok allows, posts nothing."""
+    from . import platforms
+    name = "TikTok (resmî API)"
+    if not platforms.configured(s, "tiktok"):
+        return _row(name, MISSING, "TIKTOK_CLIENT_KEY / TIKTOK_CLIENT_SECRET / TIKTOK_REFRESH_TOKEN boş")
+    try:
+        tokens = platforms.tiktok_tokens(s)
+        r = requests.post(f"{platforms.TT_HOST}/v2/post/publish/creator_info/query/", timeout=20,
+                          headers={"Authorization": f"Bearer {tokens['access_token']}",
+                                   "Content-Type": "application/json; charset=UTF-8"})
+        if not r.ok:
+            return _row(name, FAIL, f"creator_info HTTP {r.status_code}")
+        d = r.json().get("data", {})
+        opts = d.get("privacy_level_options") or []
+        note = "herkese açık yayın mümkün" if "PUBLIC_TO_EVERYONE" in opts else \
+            "yalnızca gizli (SELF_ONLY) yayın: TikTok uygulama denetimi bekleniyor"
+        return _row(name, OK, f"@{d.get('creator_username', '?')}; {note}")
+    except platforms.PlatformError as exc:
+        return _row(name, FAIL, str(exc)[:200])
+    except requests.RequestException as exc:
+        return _row(name, FAIL, type(exc).__name__)
+
+
 def check_safety(s: Settings) -> dict:
     return _row("Güvenlik", OK, f"motor={s.engine or 'ikisi'}, platformlar={','.join(s.platforms)}, "
-                f"dry_run={s.dry_run}, auto_publish={s.auto_publish}, "
+                f"yayın={s.publisher}, dry_run={s.dry_run}, auto_publish={s.auto_publish}, "
                 f"paid_generation={s.paid_generation}, tts_enabled={s.tts_enabled}")
 
 
@@ -151,6 +220,9 @@ CHECKS = {
     "google_tts": check_google_tts,
     "runway": check_runway,
     "metricool": check_metricool,
+    "youtube": check_youtube,
+    "instagram": check_instagram,
+    "tiktok": check_tiktok,
     "safety": check_safety,
 }
 

@@ -15,7 +15,8 @@ STATUS_TR = {
     "published": "yayınlandı", "failed": "üretim BAŞARISIZ",
 }
 POST_TR = {"pending": "gönderiliyor", "scheduled": "planlandı", "published": "yayınlandı", "error": "HATA",
-           "dry_run": "deneme (gönderilmedi)", "gave_up": "HATA, 3 denemede yayınlanamadı"}
+           "dry_run": "deneme (gönderilmedi)", "gave_up": "HATA, 3 denemede yayınlanamadı",
+           "queued": "yayın saatini bekliyor", "uncertain": "BELİRSİZ, platformda kontrol et (otomatik tekrar yok)"}
 
 
 def daily(settings: Settings, ledger: Ledger, day: str | None = None) -> str:
@@ -63,20 +64,31 @@ def daily(settings: Settings, ledger: Ledger, day: str | None = None) -> str:
         lines.append("## Hatalar")
         lines += [f"- {e['video_id'] or '-'}: {e['message']}" for e in errors[-20:]]
         lines.append("")
+    from . import platforms
     from .publisher import posts_this_month
-    used = posts_this_month(settings, ledger)
-    queued = [v for v in ledger.videos("qc_passed") if not settings.engine or v["engine"] == settings.engine]
-    lines.append("## Yayın limiti ve kuyruk")
-    lines.append(f"- Metricool ücretsiz plan: bu ay {used}/{settings.monthly_post_limit} gönderi kullanıldı")
-    if used >= settings.monthly_post_limit:
-        lines.append("- ⚠️ UYARI: ücretsiz limit doldu. Yeni videolar sırada bekliyor, ücretli işlem başlatılmadı.")
-    lines.append(f"- Sırada bekleyen (kalite kontrolden geçmiş, yayınlanmamış) video: {len(queued)}")
-    if not settings.metricool_token:
-        lines.append("- ⚠️ Metricool yayın bağlantısı yok: videolar üretiliyor ve güvenle saklanıyor, yayın yapılmıyor.")
+    queued = [v for v in ledger.videos("qc_passed") + ledger.videos("approved")
+              if not settings.engine or v["engine"] == settings.engine]
+    lines.append("## Yayın bağlantıları ve kuyruk")
+    if settings.publisher == "direct":
+        for pl in settings.platforms:
+            ok = platforms.configured(settings, pl)
+            lines.append(f"- {pl}: {'resmî API bağlı' if ok else '⚠️ bağlı değil, bu platforma yayın yapılmıyor'}")
+    else:
+        used = posts_this_month(settings, ledger)
+        lines.append(f"- Metricool ücretsiz plan: bu ay {used}/{settings.monthly_post_limit} gönderi kullanıldı")
+        if used >= settings.monthly_post_limit:
+            lines.append("- ⚠️ UYARI: ücretsiz limit doldu. Yeni videolar sırada bekliyor, ücretli işlem başlatılmadı.")
+        if not settings.metricool_token:
+            lines.append("- ⚠️ Metricool yayın bağlantısı yok: videolar güvenle saklanıyor, yayın yapılmıyor.")
+    lines.append(f"- Sırada bekleyen (kalite kontrolden geçmiş, henüz planlanmamış) video: {len(queued)}")
+    unsure = ledger.posts("uncertain")
+    if unsure:
+        lines.append(f"- ⚠️ {len(unsure)} gönderinin sonucu belirsiz; platformda kontrol edilmeli: "
+                     + ", ".join(f"{p['video_id']}/{p['platform']}" for p in unsure[:10]))
     lines.append("")
     lines.append("## Performans")
-    lines.append("- İzlenme ve etkileşim verileri: Metricool analitik erişimi bağlanınca bu bölüme eklenecek. "
-                 "Şu an veri okunmuyor, tahmin yazılmıyor.")
+    lines.append("- İzlenme ve etkileşim verileri henüz okunmuyor; platform bağlantıları kurulunca eklenecek. "
+                 "Tahmini rakam yazılmıyor.")
     lines.append("")
     c = costs.summary(ledger)
     lines.append("## Bu ayın maliyeti")

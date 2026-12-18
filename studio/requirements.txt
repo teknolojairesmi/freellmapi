@@ -5,3 +5,5 @@ requests>=2.31
 # Only needed when Google TTS authenticates with a service-account JSON
 # (GOOGLE_TTS_CREDENTIALS_JSON) instead of an API key.
 google-auth>=2.30
+# Stores renewed Instagram/TikTok tokens as encrypted GitHub secrets (sealed box).
+pynacl>=1.5

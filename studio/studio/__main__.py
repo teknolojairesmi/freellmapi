@@ -12,7 +12,10 @@
   archive                  upload finished videos to the permanent media release
   approve <video_id>       mark a QC-passed video as approved by the user
   publish [video_id]       upload + schedule approved videos (all QC-passed ones in auto mode)
-  sync                     refresh publish status/links from Metricool, retry failed posts
+  sync                     refresh publish status/links, renew tokens, retry failed posts
+  due                      publish Instagram/TikTok posts whose slot time has come (direct API)
+  tiktok-auth-url          print the TikTok authorisation link (client key is not secret)
+  tiktok-auth              exchange TIKTOK_AUTH_CODE (secret) for a refresh token, stored as a secret
   report [YYYYMMDD]        daily production & publishing report
   estimate <script.json>   cost estimate without producing
   brands                   list Metricool brands (to find blogId)
@@ -93,8 +96,45 @@ def main(argv: list[str]) -> int:
     elif cmd == "publish":
         from .publisher import publish_ready
         print(json.dumps(publish_ready(s, ledger, args[0] if args else None), ensure_ascii=False, indent=2))
+    elif cmd == "due":
+        from .publisher import maintain_tokens, run_due
+        maintain_tokens(s, ledger)
+        print(json.dumps(run_due(s, ledger), ensure_ascii=False, indent=2))
+    elif cmd == "tiktok-auth-url":
+        from urllib.parse import urlencode
+        if not s.tiktok_client_key:
+            print("TIKTOK_CLIENT_KEY boş")
+            return 1
+        print("https://www.tiktok.com/v2/auth/authorize/?" + urlencode({
+            "client_key": s.tiktok_client_key, "scope": "user.info.basic,video.publish",
+            "response_type": "code", "redirect_uri": s.tiktok_redirect_uri, "state": "teknolojai"}))
+    elif cmd == "tiktok-auth":
+        import os
+        import requests
+        from . import gh_secrets
+        code = (os.environ.get("TIKTOK_AUTH_CODE") or "").strip()
+        if not (code and s.tiktok_client_key and s.tiktok_client_secret):
+            print("TIKTOK_AUTH_CODE, TIKTOK_CLIENT_KEY veya TIKTOK_CLIENT_SECRET boş")
+            return 1
+        from urllib.parse import unquote
+        r = requests.post("https://open.tiktokapis.com/v2/oauth/token/", timeout=30,
+                          headers={"Content-Type": "application/x-www-form-urlencoded"},
+                          data={"client_key": s.tiktok_client_key, "client_secret": s.tiktok_client_secret,
+                                "code": unquote(code), "grant_type": "authorization_code",
+                                "redirect_uri": s.tiktok_redirect_uri})
+        body = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+        if "refresh_token" not in body:
+            print(f"TikTok kod değişimi başarısız: HTTP {r.status_code} {body.get('error', '')} "
+                  f"{body.get('error_description', '')}"[:300])
+            return 1
+        gh_secrets.store(s, "TIKTOK_REFRESH_TOKEN", body["refresh_token"])
+        print(f"TikTok bağlandı (kapsam: {body.get('scope')}); yenileme anahtarı GitHub secret'ına kaydedildi")
     elif cmd == "sync":
-        from .publisher import sync_status
+        from .publisher import maintain_tokens, sync_status
+        if s.publisher == "direct":
+            maintain_tokens(s, ledger)
+            print(json.dumps(sync_status(s, ledger), ensure_ascii=False, indent=2))
+            return 0
         if not s.metricool_token:
             print("Metricool bağlı değil; durum senkronu atlandı")
             return 0

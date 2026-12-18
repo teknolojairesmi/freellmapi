@@ -123,6 +123,29 @@ class Settings:
     metricool_user_id: str | None = field(default_factory=lambda: _env("METRICOOL_USER_ID"))
     metricool_blog_id: str | None = field(default_factory=lambda: _env("METRICOOL_BLOG_ID"))
 
+    # How videos are published: "direct" = each platform's own official API (user
+    # decision 2026-12-18, free, no monthly cap), "metricool" = Metricool API.
+    publisher: str = field(default_factory=lambda: _env("STUDIO_PUBLISHER", "direct"))
+    # YouTube Data API v3 (OAuth client + refresh token from the user's Google Cloud project).
+    youtube_client_id: str | None = field(default_factory=lambda: _env("YOUTUBE_CLIENT_ID"))
+    youtube_client_secret: str | None = field(default_factory=lambda: _env("YOUTUBE_CLIENT_SECRET"))
+    youtube_refresh_token: str | None = field(default_factory=lambda: _env("YOUTUBE_REFRESH_TOKEN"))
+    # Instagram API with Instagram Login (long-lived token of the professional account).
+    instagram_token: str | None = field(default_factory=lambda: _env("INSTAGRAM_ACCESS_TOKEN"))
+    instagram_user_id: str | None = field(default_factory=lambda: _env("INSTAGRAM_USER_ID"))
+    instagram_api_version: str = field(default_factory=lambda: _env("INSTAGRAM_API_VERSION", "v23.0"))
+    # TikTok Content Posting API (Direct Post).
+    tiktok_client_key: str | None = field(default_factory=lambda: _env("TIKTOK_CLIENT_KEY"))
+    tiktok_client_secret: str | None = field(default_factory=lambda: _env("TIKTOK_CLIENT_SECRET"))
+    tiktok_refresh_token: str | None = field(default_factory=lambda: _env("TIKTOK_REFRESH_TOKEN"))
+    tiktok_redirect_uri: str = field(default_factory=lambda: _env(
+        "TIKTOK_REDIRECT_URI", "https://github.com/teknolojairesmi/freellmapi"))
+    # Unaudited TikTok apps may only post SELF_ONLY; after the audit this can be PUBLIC_TO_EVERYONE.
+    tiktok_privacy: str = field(default_factory=lambda: _env("TIKTOK_PRIVACY", "PUBLIC_TO_EVERYONE"))
+    # Optional fine-grained GitHub token (this repo only, "Secrets: read and write") so the
+    # studio can store renewed Instagram/TikTok tokens back into GitHub secrets by itself.
+    secrets_token: str | None = field(default_factory=lambda: _env("STUDIO_SECRETS_TOKEN"))
+
     # Hosting for the public video URL Metricool downloads from.
     github_token: str | None = field(default_factory=lambda: _env("GITHUB_TOKEN") or _env("GH_TOKEN"))
     github_repo: str | None = field(default_factory=lambda: _env("GITHUB_REPOSITORY", "teknolojairesmi/freellmapi"))

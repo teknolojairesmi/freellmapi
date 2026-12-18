@@ -252,7 +252,7 @@ class EngineSeparationTests(unittest.TestCase):
     def test_failed_post_is_retried_then_given_up(self):
         from studio import publisher
         with tempfile.TemporaryDirectory() as d:
-            s = _settings(data_dir=Path(d), engine="tech", dry_run=False, platforms=["youtube"],
+            s = _settings(data_dir=Path(d), engine="tech", dry_run=False, platforms=["youtube"], publisher="metricool",
                           metricool_token="t", metricool_user_id="u", metricool_blog_id="b")
             led = Ledger(s.db_path)
             led.add_video("v1", "tech", "t", "t", EXAMPLE)
@@ -282,7 +282,7 @@ class EngineSeparationTests(unittest.TestCase):
     def test_free_limit_queues_videos(self):
         from studio import publisher
         with tempfile.TemporaryDirectory() as d:
-            s = _settings(data_dir=Path(d), engine="tech", dry_run=False, monthly_post_limit=2,
+            s = _settings(data_dir=Path(d), engine="tech", dry_run=False, monthly_post_limit=2, publisher="metricool",
                           platforms=["youtube", "instagram", "tiktok"],
                           metricool_token="t", metricool_user_id="u", metricool_blog_id="b")
             led = Ledger(s.db_path)
@@ -303,13 +303,111 @@ class EngineSeparationTests(unittest.TestCase):
     def test_no_metricool_connection_queues_videos(self):
         from studio import publisher
         with tempfile.TemporaryDirectory() as d:
-            s = _settings(data_dir=Path(d), engine="tech", dry_run=False, metricool_token=None)
+            s = _settings(data_dir=Path(d), engine="tech", dry_run=False, metricool_token=None, publisher="metricool")
             led = Ledger(s.db_path)
             led.add_video("v1", "tech", "t", "t", EXAMPLE)
             led.update_video("v1", status="approved")
             out = publisher.publish_ready(s, led)
             self.assertIn("bağlantısı yok", out[0]["queued"])
             self.assertEqual(led.get_video("v1")["status"], "approved")
+
+    def test_direct_publishing_flow(self):
+        """YouTube is uploaded at once with publishAt; Instagram/TikTok wait for their slot."""
+        from datetime import datetime, timedelta
+        from zoneinfo import ZoneInfo
+        from studio import platforms, publisher
+        calls = []
+
+        def fake_yt(settings, path, cap, desc, when):
+            calls.append(("youtube", when))
+            return {"id": "yt1", "status": "scheduled", "link": "https://youtube.com/shorts/yt1"}
+
+        def fake_ig(settings, url, caption):
+            calls.append(("instagram", url))
+            return {"id": "ig1", "status": "published", "link": "https://instagram.com/reel/x"}
+
+        def fake_tt(settings, path, caption, dur):
+            calls.append(("tiktok", dur))
+            raise platforms.UncertainError("connection reset during upload")
+        saved = (platforms.youtube_upload, platforms.instagram_publish, platforms.tiktok_publish)
+        platforms.youtube_upload, platforms.instagram_publish, platforms.tiktok_publish = fake_yt, fake_ig, fake_tt
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                s = _settings(data_dir=Path(d), engine="tech", dry_run=False, publisher="direct",
+                              platforms=["youtube", "instagram", "tiktok"],
+                              youtube_client_id="i", youtube_client_secret="s", youtube_refresh_token="r",
+                              instagram_token="ig", tiktok_client_key="k", tiktok_client_secret="s",
+                              tiktok_refresh_token="r")
+                led = Ledger(s.db_path)
+                led.add_video("v1", "tech", "t", "t", EXAMPLE)
+                video = Path(d) / "v.mp4"
+                video.write_bytes(b"0")
+                led.update_video("v1", status="approved", video_path=str(video), public_url="https://x/v.mp4")
+                out = publisher.publish_ready(s, led)
+                self.assertEqual(calls[0][0], "youtube")
+                self.assertEqual(len(calls), 1)                       # IG/TikTok wait for the slot
+                self.assertIn("queued", out[0]["platforms"]["instagram"])
+                slot = led.get_post("v1", "youtube")["scheduled_for"]
+                self.assertTrue(slot.endswith(("T12:00:00", "T16:00:00", "T20:00:00", "T21:00:00")))
+                self.assertEqual(publisher.run_due(s, led), [])       # slot not reached yet
+                past = (datetime.now(ZoneInfo(s.timezone)) - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%S")
+                for pl in ("instagram", "tiktok"):
+                    led.update_post("v1", pl, scheduled_for=past)
+                done = {r["platform"]: r["status"] for r in publisher.run_due(s, led)}
+                self.assertEqual(done, {"instagram": "published", "tiktok": "uncertain"})
+                # Nothing is sent twice: a second run does nothing at all.
+                self.assertEqual(publisher.run_due(s, led), [])
+                publisher.publish_ready(s, led)
+                self.assertEqual([c[0] for c in calls], ["youtube", "instagram", "tiktok"])
+                self.assertEqual(led.get_video("v1")["status"], "scheduled")
+        finally:
+            platforms.youtube_upload, platforms.instagram_publish, platforms.tiktok_publish = saved
+
+    def test_direct_error_is_retried_three_times(self):
+        from datetime import datetime, timedelta
+        from zoneinfo import ZoneInfo
+        from studio import platforms, publisher
+        calls = []
+
+        def fail(settings, url, caption):
+            calls.append(1)
+            raise platforms.PlatformError("HTTP 500")
+        saved = platforms.instagram_publish
+        platforms.instagram_publish = fail
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                s = _settings(data_dir=Path(d), engine="tech", dry_run=False, publisher="direct",
+                              platforms=["instagram"], instagram_token="ig")
+                led = Ledger(s.db_path)
+                led.add_video("v1", "tech", "t", "t", EXAMPLE)
+                led.update_video("v1", status="approved", public_url="https://x/v.mp4")
+                publisher.publish_ready(s, led)
+                past = (datetime.now(ZoneInfo(s.timezone)) - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%S")
+                led.update_post("v1", "instagram", scheduled_for=past)
+                for _ in range(5):
+                    publisher.run_due(s, led)
+                self.assertEqual(len(calls), 3)
+                self.assertEqual(led.get_post("v1", "instagram")["status"], "gave_up")
+        finally:
+            platforms.instagram_publish = saved
+
+    def test_direct_without_connections_keeps_video_queued(self):
+        from studio import publisher
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", dry_run=False, publisher="direct",
+                          youtube_client_id=None, instagram_token=None, tiktok_client_key=None)
+            led = Ledger(s.db_path)
+            led.add_video("v1", "tech", "t", "t", EXAMPLE)
+            led.update_video("v1", status="approved")
+            out = publisher.publish_ready(s, led)
+            self.assertIn("bağlantısı yok", out[0]["queued"])
+            self.assertEqual(led.get_video("v1")["status"], "approved")
+            self.assertIsNone(led.get_post("v1", "youtube"))
+
+    def test_platform_errors_hide_secrets(self):
+        from studio import platforms
+        s = _settings(youtube_refresh_token="SECRET-REFRESH", instagram_token="SECRET-IG")
+        self.assertNotIn("SECRET", platforms._scrub(s, "bad token SECRET-REFRESH and SECRET-IG"))
 
     def test_facebook_reel_payload(self):
         p = build_payload("facebook", "fb", "https://x/v.mp4", "2026-12-20T20:00:00", "Europe/Istanbul",

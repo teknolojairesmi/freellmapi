@@ -5,17 +5,23 @@ name: Studio Motor B (teknoloji)
 # A failure here never touches the other engine.
 # Production: 08:00 Istanbul, 4 videos. Publishing slots: 12:00, 16:00, 20:00
 # and 21:00 Istanbul, automatic (user decision 2026-12-18: no per-video approval).
-# Metricool Free plan only: at most STUDIO_MONTHLY_POST_LIMIT (20) posts a month;
-# the rest waits safely in the queue and the report warns.
+# Publishing goes straight through the official YouTube, Instagram and TikTok
+# APIs (OAuth tokens stored as secrets, no passwords, no paid plan). YouTube gets
+# the video right after production with a scheduled publish time; Instagram and
+# TikTok are posted by the "due" runs at each slot time.
 # Only videos that passed QC are sent; a (video, platform) pair is never sent twice.
 on:
   schedule:
-    - cron: "0 5 * * *"
-    - cron: "45 */3 * * *"   # status sync
+    - cron: "0 5 * * *"      # production, 08:00 Istanbul
+    - cron: "0 9 * * *"      # slot 12:00 Istanbul
+    - cron: "0 13 * * *"     # slot 16:00
+    - cron: "0 17 * * *"     # slot 20:00
+    - cron: "0 18 * * *"     # slot 21:00
+    - cron: "45 */3 * * *"   # status sync, token renewal
   workflow_dispatch:
     inputs:
       command:
-        description: "daily | report | check | approve <id> | publish <id> | sync | backup"
+        description: "daily | due | report | check | publish | sync | backup | tiktok-auth-url | tiktok-auth"
         required: true
         default: report
 
@@ -38,7 +44,9 @@ jobs:
       STUDIO_DATA_DIR: ${{ github.workspace }}/studio/data
       STUDIO_TIMEZONE: Europe/Istanbul
       STUDIO_PLATFORMS: ${{ vars.STUDIO_PLATFORMS || 'youtube,instagram,tiktok' }}
+      STUDIO_PUBLISHER: ${{ vars.STUDIO_PUBLISHER || 'direct' }}
       STUDIO_MONTHLY_POST_LIMIT: ${{ vars.STUDIO_MONTHLY_POST_LIMIT || '20' }}
+      TIKTOK_PRIVACY: ${{ vars.TIKTOK_PRIVACY || 'PUBLIC_TO_EVERYONE' }}
       STUDIO_LLM_MODEL: ${{ vars.STUDIO_LLM_MODEL }}
       STUDIO_LLM_MAX_CALLS_PER_DAY: ${{ vars.STUDIO_LLM_MAX_CALLS_PER_DAY || '10' }}
       STUDIO_TTS_PROVIDER: google
@@ -81,6 +89,8 @@ jobs:
             echo "args=$INPUT_COMMAND" >> "$GITHUB_OUTPUT"
           elif [ "${{ github.event.schedule }}" = "0 5 * * *" ]; then
             echo "args=daily" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" != "45 */3 * * *" ]; then
+            echo "args=due" >> "$GITHUB_OUTPUT"
           else
             echo "args=sync" >> "$GITHUB_OUTPUT"
           fi
@@ -97,6 +107,15 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
           GOOGLE_TTS_CREDENTIALS_JSON: ${{ secrets.GOOGLE_TTS_CREDENTIALS_JSON }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
+          TIKTOK_AUTH_CODE: ${{ secrets.TIKTOK_AUTH_CODE }}
+          STUDIO_SECRETS_TOKEN: ${{ secrets.STUDIO_SECRETS_TOKEN }}
           METRICOOL_USER_TOKEN: ${{ secrets.METRICOOL_USER_TOKEN }}
           METRICOOL_USER_ID: ${{ secrets.METRICOOL_USER_ID }}
           METRICOOL_BLOG_ID: ${{ secrets.METRICOOL_BLOG_ID }}
