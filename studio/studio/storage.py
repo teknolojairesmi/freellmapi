@@ -125,8 +125,10 @@ SUGGESTED_TIMES = ("12:00", "16:00", "18:00", "20:00", "21:00")
 
 
 def suggested_time(s: Settings, ledger, video_id: str) -> str:
+    # Only videos that are (or will be) in stock take a time, so a failed or
+    # rejected video never pushes the stocked ones into later slots.
     day = video_id[:8]
-    ids = [v["id"] for v in ledger.videos_created_on(day)]
+    ids = [v["id"] for v in ledger.videos_created_on(day) if v["status"] in ("qc_passed", "stocked")]
     i = ids.index(video_id) if video_id in ids else 0
     return SUGGESTED_TIMES[min(i, len(SUGGESTED_TIMES) - 1)]
 
@@ -161,23 +163,24 @@ def stock_videos(s: Settings, ledger) -> dict:
 
     from .script import packaging_problems
     out = {"stocked": [], "rejected": []}
+    # Reject first, so the suggested times are counted among the videos that stay.
     for v in ledger.videos("qc_passed"):
-        script = json.loads(v["script_json"])
-        problems = packaging_problems(script)
+        problems = packaging_problems(json.loads(v["script_json"]))
         if problems:
             ledger.update_video(v["id"], status="rejected")
             ledger.log("warn", "stoklanmadı (başlık/açıklama/hashtag kuralı): " + "; ".join(problems), v["id"])
             out["rejected"].append(v["id"])
-            continue
+    for v in ledger.videos("qc_passed"):
         if not v["public_url"]:
             continue   # the MP4 is not archived yet; the next run stocks it
+        script = json.loads(v["script_json"])
         folder = Path(v["video_path"]).parent if v["video_path"] else s.data_dir
-        folder.mkdir(parents=True, exist_ok=True)
         share = folder / "paylasim.txt"
-        share.write_text(_share_text(script, suggested_time(s, ledger, v["id"])), encoding="utf-8")
         try:
+            folder.mkdir(parents=True, exist_ok=True)
+            share.write_text(_share_text(script, suggested_time(s, ledger, v["id"])), encoding="utf-8")
             publish_file(s, share, f"{v['id']}-paylasim.txt", "text/plain")
-        except StorageError as exc:
+        except (StorageError, OSError) as exc:
             ledger.log("error", f"stok dosyası yüklenemedi: {exc}", v["id"])
             continue
         ledger.update_video(v["id"], status="stocked")
@@ -193,7 +196,8 @@ def stock_videos(s: Settings, ledger) -> dict:
         for i, v in enumerate(todays, 1):
             sc = json.loads(v["script_json"])
             title = sc.get("captions", {}).get("youtube", {}).get("title", "")
-            lines.append(f"## {i}. {suggested_time(s, ledger, v['id'])} · {title or v['topic']}")
+            when = suggested_time(s, ledger, v["id"]) if v["status"] == "stocked" else "—"
+            lines.append(f"## {i}. {when} · {title or v['topic']}")
             if v["status"] == "stocked":
                 base = v["public_url"].rsplit("/", 1)[0]
                 lines += [f"- Video: {v['public_url']}", f"- Paylaşım metni: {base}/{v['id']}-paylasim.txt",
@@ -201,9 +205,9 @@ def stock_videos(s: Settings, ledger) -> dict:
             else:
                 lines += [f"- Durum: stoklanmadı ({v['status']})", ""]
         idx = s.data_dir / f"stok-{day}.md"
-        idx.write_text("\n".join(lines), encoding="utf-8")
         try:
+            idx.write_text("\n".join(lines), encoding="utf-8")
             publish_file(s, idx, idx.name, "text/markdown")
-        except StorageError as exc:
+        except (StorageError, OSError) as exc:
             ledger.log("error", f"stok listesi yüklenemedi: {exc}")
     return out

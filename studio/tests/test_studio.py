@@ -921,5 +921,107 @@ class StockModeTests(unittest.TestCase):
         self.assertIn("#wifi7", share)
 
 
+class ReviewFixesTests(unittest.TestCase):
+    def test_not_found_model_falls_back_instead_of_crashing(self):
+        from unittest import mock
+        from studio import script
+        seen = []
+
+        class R:
+            def __init__(self, code, body):
+                self.status_code, self._b = code, body
+
+            def json(self):
+                return self._b
+
+        def post(url, json=None, headers=None, timeout=None):
+            seen.append(json["model"])
+            if json["model"] == "main":
+                return R(404, {"error": {"message": "model not found"}})
+            return R(200, {"choices": [{"message": {"content": "{}"}}]})
+
+        s = _settings(llm_base_url="https://x/v1", llm_api_key="k", llm_model="main", llm_fallback_model="lite")
+        with mock.patch.object(script.requests, "post", post), mock.patch("time.sleep"):
+            self.assertEqual(script._chat(s, "sys", "user"), "{}")
+        self.assertEqual(seen, ["main", "lite"])
+
+    def test_bad_key_on_every_model_is_script_unavailable(self):
+        from unittest import mock
+        from studio import script
+
+        class R:
+            status_code = 401
+
+            def json(self):
+                return {}
+
+        s = _settings(llm_base_url="https://x/v1", llm_api_key="k", llm_model="main", llm_fallback_model="lite")
+        with mock.patch.object(script.requests, "post", lambda *a, **k: R()), mock.patch("time.sleep"):
+            with self.assertRaises(script.ScriptUnavailable):
+                script._chat(s, "sys", "user")
+
+    def test_prompt_lists_every_checked_title(self):
+        from unittest import mock
+        from studio import script
+        recent = [{"title": f"Eski başlık numarası {i} 🤯", "hashtags": []} for i in range(55)]
+        prompts = []
+
+        def chat(settings, system, user):
+            prompts.append(user)
+            raise script.ScriptTimeout("stop")
+
+        with mock.patch.object(script, "_chat", chat):
+            with self.assertRaises(Exception):
+                script.generate(_settings(), "tech", [], recent=recent)
+        self.assertIn("Eski başlık numarası 54 🤯", prompts[0])
+
+    def test_rejected_video_does_not_shift_suggested_times(self):
+        from unittest import mock
+        from studio import storage
+        sc = StockModeTests()._script
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", publisher="none")
+            led = Ledger(s.db_path)
+            for vid, title in (("20261219-a", "Test Video"), ("20261219-b", "Wi-Fi 7 modeminizi çöpe mi atacak? 🤯🚀"),
+                               ("20261219-c", "İlk 1 GB disk neden 250 kiloydu? 😱")):
+                led.add_video(vid, "tech", vid, vid, sc(title))
+                led.update_video(vid, status="qc_passed", public_url=f"https://h/r/{vid}.mp4")
+            led.add_video("20261219-0", "tech", "f", "f", sc("x"))
+            led.update_video("20261219-0", status="failed")
+            uploaded = {}
+            with mock.patch.object(storage, "publish_file",
+                                   side_effect=lambda s_, path, name, ct="": uploaded.setdefault(name, path.read_text())):
+                storage.stock_videos(s, led)
+            self.assertIn("12:00", uploaded["20261219-b-paylasim.txt"])
+            self.assertIn("16:00", uploaded["20261219-c-paylasim.txt"])
+
+    def test_local_write_error_skips_one_video_only(self):
+        from unittest import mock
+        from studio import storage
+        sc = StockModeTests()._script
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", publisher="none")
+            led = Ledger(s.db_path)
+            for vid in ("20261219-a", "20261219-b"):
+                led.add_video(vid, "tech", vid, vid, sc("Wi-Fi 7 modeminizi çöpe mi atacak? 🤯🚀" + vid[-1]))
+                led.update_video(vid, status="qc_passed", public_url=f"https://h/r/{vid}.mp4")
+            calls = []
+
+            def pub(s_, path, name, ct=""):
+                calls.append(name)
+                if name.startswith("20261219-a"):
+                    raise OSError("disk full")
+                return name
+
+            with mock.patch.object(storage, "publish_file", side_effect=pub):
+                out = storage.stock_videos(s, led)
+        self.assertEqual(out["stocked"], ["20261219-b"])
+
+    def test_report_translates_stock_statuses(self):
+        from studio.report import STATUS_TR
+        self.assertIn("stocked", STATUS_TR)
+        self.assertIn("rejected", STATUS_TR)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -13,6 +13,8 @@ STATUS_TR = {
     "scripted": "senaryo hazır", "rendered": "render edildi", "qc_failed": "kalite kontrolden KALDI",
     "qc_passed": "kalite kontrol geçti, yayın sırasında", "approved": "onaylandı", "scheduled": "planlandı",
     "published": "yayınlandı", "failed": "üretim BAŞARISIZ",
+    "stocked": "STOKTA, yayına hazır (yayını siz yapacaksınız)",
+    "rejected": "stoklanmadı: başlık/açıklama/hashtag kurallarına uymadı",
 }
 POST_TR = {"pending": "gönderiliyor", "scheduled": "planlandı", "published": "yayınlandı", "error": "HATA",
            "dry_run": "deneme (gönderilmedi)", "gave_up": "HATA, 3 denemede yayınlanamadı",

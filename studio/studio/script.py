@@ -201,7 +201,11 @@ def _chat(settings: Settings, system: str, user: str) -> str:
                 if r.status_code == 429 and re.search(r"per ?day|PerDay|daily", last, re.IGNORECASE):
                     break  # today's free quota for this model is used up: waiting will not help
                 continue
-            r.raise_for_status()
+            if r.status_code >= 400:
+                # Not retryable with this model (bad key, model not found, bad request):
+                # note it and try the fallback model instead of crashing the run.
+                last = f"{model} HTTP {r.status_code}"
+                break
             return r.json()["choices"][0]["message"]["content"]
     raise ScriptUnavailable(f"script model unavailable ({last})")
 
@@ -298,7 +302,7 @@ def generate(settings: Settings, engine: str, avoid_topics: list[str], trend_not
              attempts: int = 3, ledger: Any = None, recent: list[dict[str, Any]] | None = None,
              angle: str | None = None) -> dict[str, Any]:
     system = (PROMPTS / f"{engine}_system.md").read_text(encoding="utf-8")
-    used_titles = [r["title"] for r in (recent or []) if r.get("title")][:40]
+    used_titles = [r["title"] for r in (recent or []) if r.get("title")]  # every title the check rejects
     user = (
         "Daha önce işlenen konular (bunları ve benzerlerini TEKRAR ETME):\n- "
         + "\n- ".join(avoid_topics or ["(henüz yok)"])
