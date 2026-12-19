@@ -18,7 +18,7 @@ from . import gh_secrets, platforms, storage
 from .config import Settings
 from .db import Ledger
 from .metricool import Metricool, MetricoolError, build_payload, parse_post
-from .script import render_caption
+from .script import render_caption, title_problems
 
 # Fixed daily publishing times (Europe/Istanbul by default). Since 2026-12-18
 # only Motor B (technology) runs: 4 videos a day at 12:00, 16:00, 20:00, 21:00.
@@ -94,6 +94,8 @@ def _queued(ledger: Ledger, video_id: str, reason: str) -> dict:
 
 def publish_video(settings: Settings, ledger: Ledger, video_id: str, private_test: bool = False,
                   when: str | None = None) -> dict:
+    if settings.publisher == "none":
+        raise RuntimeError("publishing is switched off (STUDIO_PUBLISHER=none): videos are stocked, not posted")
     if settings.publisher == "direct":
         return _publish_direct(settings, ledger, video_id, when)
     return _publish_metricool(settings, ledger, video_id, private_test, when)
@@ -107,7 +109,9 @@ def publish_video(settings: Settings, ledger: Ledger, video_id: str, private_tes
 # anything went out, retried up to MAX_ATTEMPTS) -> gave_up; uncertain (the
 # publish call may have gone through: never retried automatically, the report
 # asks the user to look, so a video can never be posted twice).
-SCHEDULED_AT_UPLOAD = {"youtube"}       # the platform itself publishes at the slot time
+# Every platform is sent at its slot by run_due. YouTube is uploaded as PUBLIC
+# at the slot and its privacy is read back (user decision 2026-12-19).
+SCHEDULED_AT_UPLOAD: set[str] = set()
 DONE_STATES = ("scheduled", "published", "uncertain", "gave_up")
 
 
@@ -147,8 +151,11 @@ def _send(settings: Settings, ledger: Ledger, video_id: str, platform: str) -> s
     ledger.update_post(video_id, platform, status="pending", attempts=attempts)
     try:
         if platform == "youtube":
-            out = platforms.youtube_upload(settings, _local_file(settings, v), cap, row["caption"],
-                                           row["scheduled_for"])
+            bad = title_problems(cap.get("title", ""))
+            if bad:
+                # Never publish with a wrong, empty or placeholder title.
+                raise platforms.PlatformError("YouTube başlığı uygun değil: " + "; ".join(bad))
+            out = platforms.youtube_publish(settings, _local_file(settings, v), cap, row["caption"])
         elif platform == "instagram":
             out = platforms.instagram_publish(settings, _public_url(settings, ledger, v), row["caption"])
         elif platform == "tiktok":
@@ -364,6 +371,8 @@ def _publish_metricool(settings: Settings, ledger: Ledger, video_id: str, privat
 
 def publish_ready(settings: Settings, ledger: Ledger, video_id: str | None = None,
                   private_test: bool = False) -> list[dict]:
+    if settings.publisher == "none":
+        return []   # stock-only mode: the user publishes by hand
     if video_id:
         v = ledger.get_video(video_id)
         if not v:
@@ -414,12 +423,15 @@ def sync_status(settings: Settings, ledger: Ledger) -> list[dict]:
 
 def _sync_direct(settings: Settings, ledger: Ledger) -> list[dict]:
     out = []
-    for p in ledger.posts("scheduled"):
+    rows = list(ledger.posts("scheduled")) + list(ledger.posts("uploaded")) + list(ledger.posts("private_locked"))
+    for p in rows:
         if not p["metricool_post_id"] or not platforms.configured(settings, p["platform"]):
             continue
         try:
             if p["platform"] == "youtube":
                 status = platforms.youtube_status(settings, p["metricool_post_id"])
+                if status == "scheduled" and p["status"] in ("uploaded", "private_locked"):
+                    status = "private_locked"   # uploaded but YouTube keeps it private
             elif p["platform"] == "tiktok":
                 status = platforms.tiktok_status(settings, p["metricool_post_id"])
             else:

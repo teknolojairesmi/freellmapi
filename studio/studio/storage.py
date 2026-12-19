@@ -117,3 +117,109 @@ def store_run_log(s: Settings, ledger) -> list[str]:
                    for r in ledger.conn.execute("SELECT * FROM videos ORDER BY created_at")],
     }, ensure_ascii=False, indent=1), encoding="utf-8")
     return [publish_file(s, rep, rep.name, "text/markdown"), publish_file(s, log, log.name, "application/json")]
+
+
+# Suggested publish times (Istanbul) for the day's 5 stocked videos, in order.
+# The user publishes by hand; these keep the earlier 12/16/20/21 plan plus 18:00.
+SUGGESTED_TIMES = ("12:00", "16:00", "18:00", "20:00", "21:00")
+
+
+def suggested_time(s: Settings, ledger, video_id: str) -> str:
+    """The video's publish time: fixed once it is stocked, otherwise the next free slot.
+
+    The time is saved with the video when it is stocked, so the share file and the
+    daily list always agree, and failed, rejected or not-yet-uploaded videos never
+    take a slot.
+    """
+    import json
+    v = ledger.get_video(video_id)
+    if v is not None:
+        saved = json.loads(v["script_json"] or "{}").get("stock_time")
+        if saved:
+            return saved
+    stocked = [o["id"] for o in ledger.videos_created_on(video_id[:8]) if o["status"] == "stocked"]
+    # A stocked video without a saved time keeps its own position; a new one takes the next slot.
+    i = stocked.index(video_id) if video_id in stocked else len(stocked)
+    return SUGGESTED_TIMES[min(i, len(SUGGESTED_TIMES) - 1)]
+
+
+def _share_text(script: dict, when: str = "") -> str:
+    """Ready-to-paste title, description and hashtags for each platform."""
+    from .script import render_caption
+    caps = script.get("captions", {})
+    yt = caps.get("youtube", {})
+    head = [f"Önerilen yayın saati: {when} (İstanbul)", ""] if when else []
+    parts = head + ["YOUTUBE SHORTS", f"Başlık: {yt.get('title', '').strip()}", "",
+             "Açıklama:", render_caption("youtube", yt), ""]
+    if yt.get("tags"):
+        parts += ["Etiketler (YouTube Studio > Etiketler): " + ", ".join(yt["tags"]), ""]
+    for pl, label in (("instagram", "INSTAGRAM REELS"), ("tiktok", "TIKTOK")):
+        if pl in caps:
+            parts += [label, render_caption(pl, caps[pl]), ""]
+    return "\n".join(parts).strip() + "\n"
+
+
+def stock_videos(s: Settings, ledger) -> dict:
+    """Stock every QC-passed video whose title and texts meet the rules.
+
+    Writes <id>-paylasim.txt (title, description, hashtags ready to paste) next
+    to the archived MP4 and a daily list stok-<day>.md with download links.
+    A video whose title breaks the rules is marked "rejected" and not stocked.
+    Nothing is posted anywhere: the user publishes by hand.
+    """
+    import json
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from .script import packaging_problems
+    out = {"stocked": [], "rejected": []}
+    # Reject first, so the suggested times are counted among the videos that stay.
+    for v in ledger.videos("qc_passed"):
+        problems = packaging_problems(json.loads(v["script_json"]))
+        if problems:
+            ledger.update_video(v["id"], status="rejected")
+            ledger.log("warn", "stoklanmadı (başlık/açıklama/hashtag kuralı): " + "; ".join(problems), v["id"])
+            out["rejected"].append(v["id"])
+    for v in ledger.videos("qc_passed"):
+        if not v["public_url"]:
+            continue   # the MP4 is not archived yet; the next run stocks it
+        script = json.loads(v["script_json"])
+        folder = Path(v["video_path"]).parent if v["video_path"] else s.data_dir
+        share = folder / "paylasim.txt"
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            when = suggested_time(s, ledger, v["id"])
+            share.write_text(_share_text(script, when), encoding="utf-8")
+            publish_file(s, share, f"{v['id']}-paylasim.txt", "text/plain")
+        except (StorageError, OSError) as exc:
+            ledger.log("error", f"stok dosyası yüklenemedi: {exc}", v["id"])
+            continue
+        script["stock_time"] = when
+        ledger.update_video(v["id"], status="stocked", script_json=json.dumps(script, ensure_ascii=False))
+        ledger.log("info", "stoklandı (yayın kullanıcıda)", v["id"])
+        out["stocked"].append(v["id"])
+
+    day = datetime.now(ZoneInfo(s.timezone)).strftime("%Y%m%d")
+    todays = [v for v in ledger.videos_created_on(day) if v["status"] in ("stocked", "rejected", "failed", "qc_failed")]
+    if todays:
+        lines = [f"# Stok listesi {day[:4]}-{day[4:6]}-{day[6:]}", "",
+                 "Videolar otomatik yayınlanmaz. İndirip YouTube Shorts'a kendiniz yükleyin;",
+                 "başlık, açıklama ve hashtagler her videonun paylaşım dosyasında hazır.", ""]
+        for i, v in enumerate(todays, 1):
+            sc = json.loads(v["script_json"])
+            title = sc.get("captions", {}).get("youtube", {}).get("title", "")
+            when = suggested_time(s, ledger, v["id"]) if v["status"] == "stocked" else "—"
+            lines.append(f"## {i}. {when} · {title or v['topic']}")
+            if v["status"] == "stocked":
+                base = v["public_url"].rsplit("/", 1)[0]
+                lines += [f"- Video: {v['public_url']}", f"- Paylaşım metni: {base}/{v['id']}-paylasim.txt",
+                          f"- Süre: {(v['duration_s'] or 0):.0f} sn, kalite kontrolü: geçti", ""]
+            else:
+                lines += [f"- Durum: stoklanmadı ({v['status']})", ""]
+        idx = s.data_dir / f"stok-{day}.md"
+        try:
+            idx.write_text("\n".join(lines), encoding="utf-8")
+            publish_file(s, idx, idx.name, "text/markdown")
+        except (StorageError, OSError) as exc:
+            ledger.log("error", f"stok listesi yüklenemedi: {exc}")
+    return out

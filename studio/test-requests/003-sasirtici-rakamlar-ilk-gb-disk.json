@@ -1,0 +1,34 @@
+{
+  "engine": "tech",
+  "topic": "İlk gigabaytlık sabit disk: IBM 3380",
+  "idea": "1980'de 2,5 gigabaytlık bir disk 250 kilo ağırlığındaydı ve 100 bin dolardan fazlaydı; bugün tırnak kadar bir kart 400 kat fazlasını taşıyor.",
+  "titles": ["250 Kiloluk Disk Sadece 2,5 GB Taşıyordu 😱", "1980'in Dev Diski vs Tırnak Kadar Kart 🤯", "İlk Gigabayt Bir Ev Fiyatındaydı"],
+  "thumbnail_idea": "Buzdolabı büyüklüğünde gri bir disk kabini yanında parlayan minik bir microSD kart, üstte '250 KG = 2,5 GB' yazısı",
+  "hook": "250 kilo. Sadece 2,5 gigabayt.",
+  "scenes": [
+    {"onscreen": "250 KİLO = 2,5 GB", "narration": "Tam *250 kilo*... ve içine sadece *2,5 gigabayt* sığıyordu.", "visual_prompt": "giant 1980s refrigerator-sized hard disk cabinet on a neon scale, dramatic cyber lighting", "accent": "amber"},
+    {"onscreen": "YIL 1980", "narration": "Yıl 1980. IBM, dünyanın ilk gigabayt sınıfı sabit diski 3380'i tanıttı... Boyutu bir buzdolabı kadardı.", "visual_prompt": "retro data center with tall grey disk cabinets, holographic 1980 label, neon grid floor", "accent": "cyan"},
+    {"onscreen": "FİYAT: 81-142 BİN $", "narration": "Fiyatı mı? *81 bin* ile *142 bin dolar* arasında. O yıllarda bununla rahatça bir ev alınabiliyordu.", "visual_prompt": "stack of glowing dollar bills next to a vintage hard drive, neon price tag, cyber style", "accent": "magenta"},
+    {"onscreen": "BUGÜN: TIRNAK KADAR", "narration": "Bugün ise tırnağınızdan küçük bir microSD kart *1 terabayt* taşıyor.", "visual_prompt": "tiny microSD card on a fingertip, glowing circuitry, macro shot, neon cyan light", "accent": "lime"},
+    {"onscreen": "400 KAT FAZLA", "narration": "Yani yaklaşık *400 kat* daha fazla veri... hem de cebinizde, birkaç yüz liraya.", "visual_prompt": "animated bar chart exploding upward, 400x neon counter, futuristic data visualization", "accent": "cyan"},
+    {"onscreen": "SIRADA NE VAR?", "narration": "Kırk yılda bu kadar küçüldüyse... sence kırk yıl sonra verilerimizi nerede saklayacağız?", "visual_prompt": "futuristic glowing DNA strand storing data, neon question mark, cinematic cyber atmosphere", "accent": "magenta"}
+  ],
+  "cta": "Sence 40 yıl sonra veriler nerede saklanacak? Yorumlara yaz! 👇",
+  "sound_design": "Ağır metalik darbe ile açılış, rakamlarda tik ve sayaç sesleri, sahne geçişlerinde whoosh, 400 kat sahnesinde yükselen riser, düşük frekanslı siber ambiyans.",
+  "captions": {
+    "youtube": {
+      "title": "250 Kiloluk Disk Sadece 2,5 GB Taşıyordu 😱",
+      "description": "1980'de IBM'in ilk gigabaytlık diski bir buzdolabı büyüklüğündeydi ve 100 bin dolardan pahalıydı. Bugün tırnak kadar bir kart 400 kat fazlasını taşıyor. Sence 40 yıl sonra verileri nerede saklayacağız? 👇",
+      "tags": ["ibm 3380", "sabit disk", "teknoloji tarihi", "depolama", "microsd", "gigabayt", "bilgisayar tarihi"],
+      "hashtags": ["#shorts", "#teknolojitarihi", "#sabitdisk", "#ibm"]
+    },
+    "instagram": {
+      "caption": "250 kilo, 2,5 GB ve bir ev fiyatı 😱 1980'in dev diskini bugünün minik kartıyla karşılaştırdık. Kaydet, arkadaşına gönder!",
+      "hashtags": ["#teknolojitarihi", "#sabitdisk", "#ibm", "#depolama", "#teknoloji"]
+    },
+    "tiktok": {
+      "caption": "Buzdolabı kadar disk vs tırnak kadar kart 🤯 Fark tam 400 kat!",
+      "hashtags": ["#teknolojitarihi", "#sabitdisk", "#microsd", "#teknoloji"]
+    }
+  }
+}

@@ -42,6 +42,7 @@ def _flag(name: str, default: bool = False) -> bool:
 
 
 GEMINI_OPENAI_BASE = "https://generativelanguage.googleapis.com/v1beta/openai"
+GEMINI_FALLBACK_MODEL = "gemini-3.5-flash-lite"
 GEMINI_DEFAULT_MODEL = "gemini-3.8-flash"
 
 ENGINE_ALIASES = {"a": "comedy", "motor-a": "comedy", "comedy": "comedy",
@@ -74,8 +75,13 @@ class Settings:
     llm_model: str = field(default_factory=lambda: _env("STUDIO_LLM_MODEL")
                            or (GEMINI_DEFAULT_MODEL if _env("GEMINI_API_KEY") and not _env("STUDIO_LLM_BASE_URL")
                                else "auto"))
+    # Used only when the main model's free daily quota is used up (HTTP 429).
+    # Gemini 3.8 Flash allows ~20 free requests a day; Flash-Lite many more.
+    llm_fallback_model: str = field(default_factory=lambda: _env("STUDIO_LLM_FALLBACK_MODEL")
+                                    or (GEMINI_FALLBACK_MODEL if _env("GEMINI_API_KEY")
+                                        and not _env("STUDIO_LLM_BASE_URL") else ""))
     # Hard ceiling of script-writing calls per engine per day (free quota guard).
-    llm_max_calls_per_day: int = field(default_factory=lambda: int(_env("STUDIO_LLM_MAX_CALLS_PER_DAY", "10")))
+    llm_max_calls_per_day: int = field(default_factory=lambda: int(_env("STUDIO_LLM_MAX_CALLS_PER_DAY", "18")))
     # Metricool Free plan: at most 20 scheduled posts a month (user: stay on the free plan).
     # When the budget is used up, videos wait in the queue; nothing paid is started.
     monthly_post_limit: int = field(default_factory=lambda: int(_env("STUDIO_MONTHLY_POST_LIMIT", "20")))
@@ -128,7 +134,9 @@ class Settings:
 
     # How videos are published: "direct" = each platform's own official API (user
     # decision 2026-12-18, free, no monthly cap), "metricool" = Metricool API.
-    publisher: str = field(default_factory=lambda: _env("STUDIO_PUBLISHER", "direct"))
+    # "none" (default since 2026-12-19): the studio only produces, checks and stocks
+    # videos; the user publishes them by hand. "direct"/"metricool" are kept dormant.
+    publisher: str = field(default_factory=lambda: _env("STUDIO_PUBLISHER", "none"))
     # YouTube Data API v3 (OAuth client + refresh token from the user's Google Cloud project).
     youtube_client_id: str | None = field(default_factory=lambda: _env("YOUTUBE_CLIENT_ID"))
     youtube_client_secret: str | None = field(default_factory=lambda: _env("YOUTUBE_CLIENT_SECRET"))

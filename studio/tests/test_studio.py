@@ -225,7 +225,7 @@ class EngineSeparationTests(unittest.TestCase):
 
     def test_comedy_is_switched_off(self):
         from studio.scheduler import QUOTA, run_engine
-        self.assertEqual(QUOTA, {"comedy": 0, "tech": 4})
+        self.assertEqual(QUOTA, {"comedy": 0, "tech": 5})
         with tempfile.TemporaryDirectory() as d:
             s = _settings(data_dir=Path(d), engine="comedy", paid_generation=True, llm_base_url="http://x")
             out = run_engine(s, Ledger(s.db_path), "comedy")
@@ -314,15 +314,15 @@ class EngineSeparationTests(unittest.TestCase):
             self.assertEqual(led.get_video("v1")["status"], "approved")
 
     def test_direct_publishing_flow(self):
-        """YouTube is uploaded at once with publishAt; Instagram/TikTok wait for their slot."""
+        """Every platform waits for its slot; YouTube is uploaded PUBLIC at the slot."""
         from datetime import datetime, timedelta
         from zoneinfo import ZoneInfo
         from studio import platforms, publisher
         calls = []
 
-        def fake_yt(settings, path, cap, desc, when):
-            calls.append(("youtube", when))
-            return {"id": "yt1", "status": "scheduled", "link": "https://youtube.com/shorts/yt1"}
+        def fake_yt(settings, path, cap, desc):
+            calls.append(("youtube", path))
+            return {"id": "yt1", "status": "published", "link": "https://youtube.com/shorts/yt1", "privacy": "public"}
 
         def fake_ig(settings, url, caption):
             calls.append(("instagram", url))
@@ -331,8 +331,8 @@ class EngineSeparationTests(unittest.TestCase):
         def fake_tt(settings, path, caption, dur):
             calls.append(("tiktok", dur))
             raise platforms.UncertainError("connection reset during upload")
-        saved = (platforms.youtube_upload, platforms.instagram_publish, platforms.tiktok_publish)
-        platforms.youtube_upload, platforms.instagram_publish, platforms.tiktok_publish = fake_yt, fake_ig, fake_tt
+        saved = (platforms.youtube_publish, platforms.instagram_publish, platforms.tiktok_publish)
+        platforms.youtube_publish, platforms.instagram_publish, platforms.tiktok_publish = fake_yt, fake_ig, fake_tt
         try:
             with tempfile.TemporaryDirectory() as d:
                 s = _settings(data_dir=Path(d), engine="tech", dry_run=False, publisher="direct",
@@ -346,24 +346,59 @@ class EngineSeparationTests(unittest.TestCase):
                 video.write_bytes(b"0")
                 led.update_video("v1", status="approved", video_path=str(video), public_url="https://x/v.mp4")
                 out = publisher.publish_ready(s, led)
-                self.assertEqual(calls[0][0], "youtube")
-                self.assertEqual(len(calls), 1)                       # IG/TikTok wait for the slot
-                self.assertIn("queued", out[0]["platforms"]["instagram"])
+                self.assertEqual(calls, [])                           # nothing is sent before the slot
+                self.assertIn("queued", out[0]["platforms"]["youtube"])
                 slot = led.get_post("v1", "youtube")["scheduled_for"]
                 self.assertTrue(slot.endswith(("T12:00:00", "T16:00:00", "T20:00:00", "T21:00:00")))
                 self.assertEqual(publisher.run_due(s, led), [])       # slot not reached yet
                 past = (datetime.now(ZoneInfo(s.timezone)) - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%S")
-                for pl in ("instagram", "tiktok"):
+                for pl in ("youtube", "instagram", "tiktok"):
                     led.update_post("v1", pl, scheduled_for=past)
                 done = {r["platform"]: r["status"] for r in publisher.run_due(s, led)}
-                self.assertEqual(done, {"instagram": "published", "tiktok": "uncertain"})
+                self.assertEqual(done, {"youtube": "published", "instagram": "published", "tiktok": "uncertain"})
                 # Nothing is sent twice: a second run does nothing at all.
                 self.assertEqual(publisher.run_due(s, led), [])
                 publisher.publish_ready(s, led)
                 self.assertEqual([c[0] for c in calls], ["youtube", "instagram", "tiktok"])
                 self.assertEqual(led.get_video("v1")["status"], "scheduled")
         finally:
-            platforms.youtube_upload, platforms.instagram_publish, platforms.tiktok_publish = saved
+            platforms.youtube_publish, platforms.instagram_publish, platforms.tiktok_publish = saved
+
+    def test_youtube_kept_private_is_not_published_or_resent(self):
+        from datetime import datetime, timedelta
+        from zoneinfo import ZoneInfo
+        from studio import platforms, publisher
+        calls = []
+
+        def fake_upload(settings, path, cap, desc, when, privacy="private"):
+            calls.append(privacy)
+            return {"id": "yt9", "status": "uploaded", "link": "https://youtube.com/shorts/yt9"}
+
+        saved = (platforms.youtube_upload, platforms.youtube_privacy)
+        platforms.youtube_upload = fake_upload
+        platforms.youtube_privacy = lambda settings, vid: {"privacy": "private", "upload": "uploaded",
+                                                           "publish_at": None}
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                s = _settings(data_dir=Path(d), engine="tech", dry_run=False, publisher="direct",
+                              platforms=["youtube"], youtube_client_id="i", youtube_client_secret="s",
+                              youtube_refresh_token="r")
+                led = Ledger(s.db_path)
+                led.add_video("v1", "tech", "t", "t", EXAMPLE)
+                video = Path(d) / "v.mp4"
+                video.write_bytes(b"0")
+                led.update_video("v1", status="approved", video_path=str(video))
+                publisher.publish_ready(s, led)
+                past = (datetime.now(ZoneInfo(s.timezone)) - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%S")
+                led.update_post("v1", "youtube", scheduled_for=past)
+                done = publisher.run_due(s, led)
+                self.assertEqual(calls, ["public"])                   # requested as PUBLIC
+                self.assertEqual(done[0]["status"], "private_locked")  # but not reported as published
+                self.assertNotEqual(led.get_video("v1")["status"], "published")
+                self.assertEqual(publisher.run_due(s, led), [])       # never uploaded twice
+                self.assertEqual(calls, ["public"])
+        finally:
+            platforms.youtube_upload, platforms.youtube_privacy = saved
 
     def test_direct_error_is_retried_three_times(self):
         from datetime import datetime, timedelta
@@ -680,8 +715,346 @@ class RobustnessTests(unittest.TestCase):
             with mock.patch.object(scheduler, "generate", side_effect=gen), \
                     mock.patch.object(scheduler.trends, "notes", return_value=""):
                 out = scheduler.run_engine(s, Ledger(s.db_path), "tech")
-        self.assertEqual(len(calls), 4)          # all four slots were attempted
-        self.assertEqual(len(out["skipped"]), 4)
+        self.assertEqual(len(calls), 5)          # all five daily videos were attempted
+        self.assertEqual(len(out["skipped"]), 5)
+
+
+class YouTubePrivateTestUploadTests(unittest.TestCase):
+    """The test upload must stay private forever: no publishAt is sent."""
+
+    def _run_upload(self, when):
+        from studio import platforms
+        sent = {}
+
+        class Resp:
+            def __init__(self, code=200, body=None, headers=None):
+                self.status_code, self._body, self.headers, self.text = code, body or {}, headers or {}, ""
+
+            def json(self):
+                return self._body
+
+        def fake_post(url, **kw):
+            if "token" in url:
+                return Resp(body={"access_token": "x"})
+            sent["meta"] = kw["json"]
+            return Resp(headers={"Location": "https://upload.example/session"})
+
+        def fake_put(url, **kw):
+            return Resp(body={"id": "abc123"})
+
+        saved = (platforms.requests.post, platforms.requests.put)
+        platforms.requests.post, platforms.requests.put = fake_post, fake_put
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                f = Path(d) / "v.mp4"
+                f.write_bytes(b"0" * 10)
+                s = _settings(youtube_client_id="i", youtube_client_secret="s", youtube_refresh_token="r")
+                out = platforms.youtube_upload(s, f, {"title": "t"}, "desc", when)
+        finally:
+            platforms.requests.post, platforms.requests.put = saved
+        return out, sent["meta"]["status"]
+
+    def test_test_upload_is_private_without_publish_time(self):
+        out, status = self._run_upload(None)
+        self.assertEqual(status["privacyStatus"], "private")
+        self.assertNotIn("publishAt", status)
+        self.assertEqual(out["status"], "private")
+
+    def test_scheduled_upload_keeps_publish_time(self):
+        out, status = self._run_upload("2026-12-19T12:00")
+        self.assertEqual(status["privacyStatus"], "private")
+        self.assertEqual(status["publishAt"], "2026-12-19T09:00:00Z")
+        self.assertEqual(out["status"], "scheduled")
+
+    def test_command_refuses_without_youtube_secrets(self):
+        import os
+        from studio.__main__ import main
+        keys = ("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN")
+        saved = {k: os.environ.pop(k, None) for k in keys}
+        old_dir = os.environ.get("STUDIO_DATA_DIR")
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                os.environ["STUDIO_DATA_DIR"] = d
+                self.assertEqual(main(["youtube-private-test"]), 3)
+        finally:
+            for k, v in saved.items():
+                if v is not None:
+                    os.environ[k] = v
+            if old_dir is None:
+                os.environ.pop("STUDIO_DATA_DIR", None)
+            else:
+                os.environ["STUDIO_DATA_DIR"] = old_dir
+
+
+class YouTubeReadBackTests(unittest.TestCase):
+    def _publish(self, readback):
+        from studio import platforms
+        saved = (platforms.youtube_upload, platforms.youtube_privacy)
+        platforms.youtube_upload = lambda *a, **k: {"id": "y1", "status": "uploaded", "link": "l"}
+        platforms.youtube_privacy = lambda settings, vid: readback
+        try:
+            return platforms.youtube_publish(_settings(), Path("x.mp4"), {}, "d")
+        finally:
+            platforms.youtube_upload, platforms.youtube_privacy = saved
+
+    def test_empty_read_back_is_uploaded_not_locked(self):
+        self.assertEqual(self._publish({})["status"], "uploaded")
+
+    def test_public_and_private_read_back(self):
+        self.assertEqual(self._publish({"privacy": "public", "upload": "processed"})["status"], "published")
+        self.assertEqual(self._publish({"privacy": "private", "upload": "uploaded"})["status"], "private_locked")
+
+    def test_rejected_upload_is_never_retried(self):
+        from studio import platforms
+        with self.assertRaises(platforms.UncertainError):
+            self._publish({"privacy": "public", "upload": "rejected"})
+
+
+class PackagingRulesTests(unittest.TestCase):
+    def _script(self, title, yt_tags, desc="Wi-Fi 7 neden bu kadar hızlı? Üç yeniliği kısaca anlattık, sen ne düşünüyorsun? 👇"):
+        return {"captions": {
+            "youtube": {"title": title, "description": desc, "hashtags": yt_tags},
+            "instagram": {"caption": "x", "hashtags": ["#wifi7", "#modem", "#internet", "#teknoloji", "#ag"]},
+            "tiktok": {"caption": "y", "hashtags": ["#wifi7", "#modem", "#shorts"]}}}
+
+    def test_good_title_passes(self):
+        from studio.script import packaging_problems
+        self.assertEqual(packaging_problems(self._script("Wi-Fi 7 modeminizi çöpe mi atacak? 🤯🚀",
+                                                         ["#shorts", "#wifi7", "#modem"])), [])
+
+    def test_placeholder_titles_are_rejected(self):
+        from studio.script import packaging_problems, title_problems
+        for bad in ("Test Video 🔥", "Deneme yayını 😱 bugün", "Video 1 🚀 harika içerik", ""):
+            self.assertTrue(title_problems(bad) or packaging_problems(self._script(bad, ["#a", "#b"])), bad)
+
+    def test_needs_emoji_and_specific_hashtags(self):
+        from studio.script import packaging_problems
+        probs = packaging_problems(self._script("Wi-Fi 7 modeminizi çöpe mi atacak?", ["#shorts", "#teknoloji"]))
+        self.assertTrue(any("emoji" in p for p in probs))
+        self.assertTrue(any("youtube: needs at least 2 topic-specific" in p for p in probs))
+
+    def test_repeated_title_or_hashtags_rejected(self):
+        from studio.script import packaging_problems
+        sc = self._script("Wi-Fi 7 modeminizi çöpe mi atacak? 🤯", ["#shorts", "#wifi7", "#modem"])
+        recent = [{"title": "wi-fi 7 modeminizi çöpe mi atacak? 🤯", "hashtags": ["#modem", "#wifi7", "#shorts"]}]
+        probs = packaging_problems(sc, recent)
+        self.assertTrue(any("already used" in p for p in probs))
+        self.assertEqual(sum("already used" in p for p in probs), 2)
+
+    def test_four_slots_get_four_different_angles(self):
+        from studio.script import angle_for
+        self.assertEqual(len({angle_for("20261219", i) for i in range(4)}), 4)
+        self.assertNotEqual(angle_for("20261219", 0), angle_for("20261220", 0))
+
+
+class ScriptFallbackModelTests(unittest.TestCase):
+    def test_daily_quota_switches_to_fallback_without_waiting(self):
+        from unittest import mock
+        from studio import script
+        seen = []
+
+        class R:
+            def __init__(self, code, body):
+                self.status_code, self._b = code, body
+
+            def json(self):
+                return self._b
+
+            def raise_for_status(self):
+                pass
+
+        def post(url, json=None, headers=None, timeout=None):
+            seen.append(json["model"])
+            if json["model"] == "main":
+                return R(429, {"error": {"message": "Quota exceeded: GenerateRequestsPerDayPerProjectPerModel"}})
+            return R(200, {"choices": [{"message": {"content": "{}"}}]})
+
+        s = _settings(llm_base_url="https://x/v1", llm_api_key="k", llm_model="main", llm_fallback_model="lite")
+        with mock.patch.object(script.requests, "post", post), mock.patch("time.sleep") as sleep:
+            self.assertEqual(script._chat(s, "sys", "user"), "{}")
+        self.assertEqual(seen, ["main", "lite"])
+        self.assertTrue(all(c.args[0] == 0 for c in sleep.call_args_list))   # no 15/45/90 s waits
+
+
+class StockModeTests(unittest.TestCase):
+    def _script(self, title):
+        sc = json.loads(json.dumps(EXAMPLE))
+        sc["captions"]["youtube"].update({"title": title, "description":
+                                          "Wi-Fi 7 neden bu kadar hızlı? Üç yeniliği anlattık, sen ne düşünüyorsun? 👇",
+                                          "hashtags": ["#shorts", "#wifi7", "#modem"]})
+        sc["captions"]["instagram"]["hashtags"] = ["#wifi7", "#modem", "#internet", "#teknoloji", "#ag"]
+        sc["captions"]["tiktok"]["hashtags"] = ["#wifi7", "#modem", "#shorts"]
+        return sc
+
+    def test_nothing_is_published_in_stock_mode(self):
+        from studio import publisher
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", publisher="none", auto_publish=True)
+            led = Ledger(s.db_path)
+            led.add_video("v1", "tech", "t", "t", EXAMPLE)
+            led.update_video("v1", status="approved")
+            self.assertEqual(publisher.publish_ready(s, led), [])
+            with self.assertRaises(RuntimeError):
+                publisher.publish_video(s, led, "v1")
+            self.assertEqual(led.posts(), [])
+
+    def test_good_video_is_stocked_and_bad_title_rejected(self):
+        from unittest import mock
+        from studio import storage
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", publisher="none")
+            led = Ledger(s.db_path)
+            for vid, title in (("v1", "Wi-Fi 7 modeminizi çöpe mi atacak? 🤯🚀"), ("v2", "Test Video")):
+                led.add_video(vid, "tech", vid, vid, self._script(title))
+                f = Path(d) / vid / "final.mp4"
+                f.parent.mkdir()
+                f.write_bytes(b"0")
+                led.update_video(vid, status="qc_passed", video_path=str(f),
+                                 public_url=f"https://h/r/{vid}.mp4")
+            uploaded = []
+            with mock.patch.object(storage, "publish_file",
+                                   side_effect=lambda s_, path, name, ct="": uploaded.append((name, path.read_text())) or name):
+                out = storage.stock_videos(s, led)
+        self.assertEqual(out, {"stocked": ["v1"], "rejected": ["v2"]})
+        share = dict(uploaded)["v1-paylasim.txt"]
+        self.assertIn("Başlık: Wi-Fi 7 modeminizi çöpe mi atacak? 🤯🚀", share)
+        self.assertIn("#wifi7", share)
+
+
+def _share_of(led, vid):
+    return json.loads(led.get_video(vid)["script_json"]).get("stock_time", "")
+
+
+class ReviewFixesTests(unittest.TestCase):
+    def test_not_found_model_falls_back_instead_of_crashing(self):
+        from unittest import mock
+        from studio import script
+        seen = []
+
+        class R:
+            def __init__(self, code, body):
+                self.status_code, self._b = code, body
+
+            def json(self):
+                return self._b
+
+        def post(url, json=None, headers=None, timeout=None):
+            seen.append(json["model"])
+            if json["model"] == "main":
+                return R(404, {"error": {"message": "model not found"}})
+            return R(200, {"choices": [{"message": {"content": "{}"}}]})
+
+        s = _settings(llm_base_url="https://x/v1", llm_api_key="k", llm_model="main", llm_fallback_model="lite")
+        with mock.patch.object(script.requests, "post", post), mock.patch("time.sleep"):
+            self.assertEqual(script._chat(s, "sys", "user"), "{}")
+        self.assertEqual(seen, ["main", "lite"])
+
+    def test_bad_key_on_every_model_is_script_unavailable(self):
+        from unittest import mock
+        from studio import script
+
+        class R:
+            status_code = 401
+
+            def json(self):
+                return {}
+
+        s = _settings(llm_base_url="https://x/v1", llm_api_key="k", llm_model="main", llm_fallback_model="lite")
+        with mock.patch.object(script.requests, "post", lambda *a, **k: R()), mock.patch("time.sleep"):
+            with self.assertRaises(script.ScriptUnavailable):
+                script._chat(s, "sys", "user")
+
+    def test_prompt_lists_every_checked_title(self):
+        from unittest import mock
+        from studio import script
+        recent = [{"title": f"Eski başlık numarası {i} 🤯", "hashtags": []} for i in range(55)]
+        prompts = []
+
+        def chat(settings, system, user):
+            prompts.append(user)
+            raise script.ScriptTimeout("stop")
+
+        with mock.patch.object(script, "_chat", chat):
+            with self.assertRaises(Exception):
+                script.generate(_settings(), "tech", [], recent=recent)
+        self.assertIn("Eski başlık numarası 54 🤯", prompts[0])
+
+    def test_rejected_video_does_not_shift_suggested_times(self):
+        from unittest import mock
+        from studio import storage
+        sc = StockModeTests()._script
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", publisher="none")
+            led = Ledger(s.db_path)
+            for vid, title in (("20261219-a", "Test Video"), ("20261219-b", "Wi-Fi 7 modeminizi çöpe mi atacak? 🤯🚀"),
+                               ("20261219-c", "İlk 1 GB disk neden 250 kiloydu? 😱")):
+                led.add_video(vid, "tech", vid, vid, sc(title))
+                led.update_video(vid, status="qc_passed", public_url=f"https://h/r/{vid}.mp4")
+            led.add_video("20261219-0", "tech", "f", "f", sc("x"))
+            led.update_video("20261219-0", status="failed")
+            uploaded = {}
+            with mock.patch.object(storage, "publish_file",
+                                   side_effect=lambda s_, path, name, ct="": uploaded.setdefault(name, path.read_text())):
+                storage.stock_videos(s, led)
+            self.assertIn("12:00", uploaded["20261219-b-paylasim.txt"])
+            self.assertIn("16:00", uploaded["20261219-c-paylasim.txt"])
+
+    def test_local_write_error_skips_one_video_only(self):
+        from unittest import mock
+        from studio import storage
+        sc = StockModeTests()._script
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", publisher="none")
+            led = Ledger(s.db_path)
+            for vid in ("20261219-a", "20261219-b"):
+                led.add_video(vid, "tech", vid, vid, sc("Wi-Fi 7 modeminizi çöpe mi atacak? 🤯🚀" + vid[-1]))
+                led.update_video(vid, status="qc_passed", public_url=f"https://h/r/{vid}.mp4")
+            texts = {}
+
+            def pub(s_, path, name, ct=""):
+                if name.startswith("20261219-a"):
+                    raise OSError("disk full")
+                texts[name] = path.read_text()
+                return name
+
+            with mock.patch.object(storage, "publish_file", side_effect=pub):
+                out = storage.stock_videos(s, led)
+            self.assertEqual(out["stocked"], ["20261219-b"])
+            self.assertIn("Önerilen yayın saati: 12:00", texts["20261219-b-paylasim.txt"])
+            self.assertEqual(_share_of(led, "20261219-b"), "12:00")
+
+    def test_stocked_video_without_saved_time_keeps_its_slot(self):
+        from studio import storage
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", publisher="none")
+            led = Ledger(s.db_path)
+            for vid in ("20261219-a", "20261219-b"):
+                led.add_video(vid, "tech", vid, vid, EXAMPLE)
+                led.update_video(vid, status="stocked")
+            self.assertEqual(storage.suggested_time(s, led, "20261219-a"), "12:00")
+            self.assertEqual(storage.suggested_time(s, led, "20261219-b"), "16:00")
+
+    def test_daily_list_keeps_the_time_written_in_the_share_file(self):
+        from unittest import mock
+        from studio import storage
+        sc = StockModeTests()._script
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", publisher="none")
+            led = Ledger(s.db_path)
+            led.add_video("20261219-a", "tech", "a", "a", sc("Wi-Fi 7 modeminizi çöpe mi atacak? 🤯🚀"))
+            led.update_video("20261219-a", status="qc_passed")        # not archived yet
+            led.add_video("20261219-b", "tech", "b", "b", sc("İlk 1 GB disk neden 250 kiloydu? 😱"))
+            led.update_video("20261219-b", status="qc_passed", public_url="https://h/r/b.mp4")
+            with mock.patch.object(storage, "publish_file", side_effect=lambda *a, **k: "x"):
+                storage.stock_videos(s, led)
+                self.assertEqual(storage.suggested_time(s, led, "20261219-b"), "12:00")
+                led.update_video("20261219-a", status="rejected")       # a later run rejects A
+                self.assertEqual(storage.suggested_time(s, led, "20261219-b"), "12:00")
+
+    def test_report_translates_stock_statuses(self):
+        from studio.report import STATUS_TR
+        self.assertIn("stocked", STATUS_TR)
+        self.assertIn("rejected", STATUS_TR)
 
 
 if __name__ == "__main__":

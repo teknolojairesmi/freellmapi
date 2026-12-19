@@ -170,26 +170,44 @@ def _chat(settings: Settings, system: str, user: str) -> str:
     # A failed or refused request is not billed and does not count as a script call.
     import time
     last = ""
-    for wait in (0, 15, 45, 90):
-        time.sleep(wait)
-        try:
-            r = requests.post(settings.llm_base_url.rstrip("/") + "/chat/completions", json=body, headers=headers,
-                              timeout=180)
-        except (requests.exceptions.InvalidURL, requests.exceptions.MissingSchema,
-                requests.exceptions.InvalidSchema) as exc:
-            raise ScriptError(f"script model address is invalid ({type(exc).__name__}); not retried") from exc
-        except requests.exceptions.ReadTimeout as exc:
-            # The server may still be writing the answer: never send the same request twice.
-            raise ScriptTimeout("script model did not answer within 180 s; not retried") from exc
-        except requests.RequestException as exc:  # connection never made: safe to retry
-            last = type(exc).__name__
-            continue
-        if r.status_code in (429, 500, 502, 503, 504):
-            last = f"HTTP {r.status_code}"
-            continue
-        r.raise_for_status()
-        return r.json()["choices"][0]["message"]["content"]
-    raise ScriptUnavailable(f"script model unavailable after 4 tries ({last})")
+    models = [settings.llm_model] + ([settings.llm_fallback_model] if settings.llm_fallback_model
+                                     and settings.llm_fallback_model != settings.llm_model else [])
+    for model in models:
+        body["model"] = model
+        for wait in (0, 15, 45, 90):
+            time.sleep(wait)
+            try:
+                r = requests.post(settings.llm_base_url.rstrip("/") + "/chat/completions", json=body,
+                                  headers=headers, timeout=180)
+            except (requests.exceptions.InvalidURL, requests.exceptions.MissingSchema,
+                    requests.exceptions.InvalidSchema) as exc:
+                raise ScriptError(f"script model address is invalid ({type(exc).__name__}); not retried") from exc
+            except requests.exceptions.ReadTimeout as exc:
+                # The server may still be writing the answer: never send the same request twice.
+                raise ScriptTimeout("script model did not answer within 180 s; not retried") from exc
+            except requests.RequestException as exc:  # connection never made: safe to retry
+                last = type(exc).__name__
+                continue
+            if r.status_code in (429, 500, 502, 503, 504):
+                last = f"{model} HTTP {r.status_code}"
+                try:  # keep the service's own reason (e.g. per-minute vs per-day quota); never the key
+                    err = r.json()
+                    err = err[0] if isinstance(err, list) else err
+                    msg = str((err.get("error") or {}).get("message", ""))[:240]
+                    if msg:
+                        last += f": {msg}"
+                except (ValueError, AttributeError, IndexError):
+                    pass
+                if r.status_code == 429 and re.search(r"per ?day|PerDay|daily", last, re.IGNORECASE):
+                    break  # today's free quota for this model is used up: waiting will not help
+                continue
+            if r.status_code >= 400:
+                # Not retryable with this model (bad key, model not found, bad request):
+                # note it and try the fallback model instead of crashing the run.
+                last = f"{model} HTTP {r.status_code}"
+                break
+            return r.json()["choices"][0]["message"]["content"]
+    raise ScriptUnavailable(f"script model unavailable ({last})")
 
 
 def _extract_json(text: str) -> dict[str, Any]:
@@ -213,6 +231,67 @@ def _check_calls(settings: Settings, ledger: Any) -> None:
         raise ScriptError(f"daily script-call limit reached ({int(used)}/{settings.llm_max_calls_per_day})")
 
 
+# Creative angles: each slot of the day gets a different one, rotated daily, so
+# the four videos of a day never share a format.
+ANGLES = (
+    "Şaşırtıcı rakamlar: güçlü bir rakam ya da gerçekle aç, sonra nedenini adım adım açıkla.",
+    "Efsane çürütme: 'Herkes X sanıyor ama aslında...' yapısıyla yaygın bir yanlışı düzelt.",
+    "Karşılaştırma: iki teknolojiyi/ürünü/yöntemi kafa kafaya koy ve kazananı söyle.",
+    "Pratik teknoloji ipucu: izleyicinin bugün telefonunda/bilgisayarında deneyebileceği 2-3 adım.",
+    "Mini hikâye: gerçek bir olayın ya da buluşun hikâyesini gerilimli anlat.",
+)
+
+GENERIC_TITLE = re.compile(r"\b(test|deneme|örnek|ornek|başlık|baslik|untitled|sample)\b|\bvideo\s*\d+\b",
+                           re.IGNORECASE)
+GENERIC_TAGS = {"#shorts", "#short", "#teknoloji", "#technology", "#tech", "#keşfet", "#kesfet",
+                "#viral", "#fyp", "#yapayzeka", "#ai", "#bilgi", "#youtube", "#reels", "#tiktok"}
+EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+
+
+def angle_for(day: str, slot_index: int) -> str:
+    """The day's i-th video gets a different angle; the order shifts every day."""
+    from datetime import date
+    d = date(int(day[:4]), int(day[4:6]), int(day[6:8])).toordinal()
+    return ANGLES[(d + slot_index) % len(ANGLES)]
+
+
+def _norm_tags(tags: list[str]) -> frozenset[str]:
+    return frozenset(t.strip().lower() if t.strip().startswith("#") else "#" + t.strip().lower()
+                     for t in tags if t.strip())
+
+
+def title_problems(title: str) -> list[str]:
+    """Rules every YouTube title must meet before it may be published."""
+    t = (title or "").strip()
+    problems = []
+    if not 25 <= len(t) <= 70:
+        problems.append(f"youtube.title must be 25-70 characters (now {len(t)})")
+    if GENERIC_TITLE.search(t):
+        problems.append("youtube.title looks like a placeholder (test/deneme/video N/örnek)")
+    return problems
+
+
+def packaging_problems(script: dict[str, Any], recent: list[dict[str, Any]] | None = None) -> list[str]:
+    """Title, description and hashtag quality for new auto-produced videos."""
+    caps = script.get("captions", {})
+    yt = caps.get("youtube", {})
+    problems = title_problems(yt.get("title", ""))
+    if not 1 <= len(EMOJI.findall(yt.get("title", ""))) <= 2:
+        problems.append("youtube.title needs 1-2 fitting emojis")
+    if len(yt.get("description", "").strip()) < 40:
+        problems.append("youtube.description must be 2-3 real sentences")
+    for pl in ("youtube", "instagram", "tiktok"):
+        tags = _norm_tags(caps.get(pl, {}).get("hashtags", []))
+        if len(tags - GENERIC_TAGS) < 2:
+            problems.append(f"{pl}: needs at least 2 topic-specific hashtags (not only generic ones)")
+    for r in recent or []:
+        if r.get("title") and r["title"].strip().lower() == yt.get("title", "").strip().lower():
+            problems.append("youtube.title was already used; write a new one")
+        if r.get("hashtags") and _norm_tags(r["hashtags"]) == _norm_tags(yt.get("hashtags", [])):
+            problems.append("youtube hashtag set was already used; choose different, topic-specific ones")
+    return problems
+
+
 def _record_call(ledger: Any) -> None:
     """Count a call only once the model actually answered (failed requests use no quota)."""
     if ledger is not None:
@@ -220,12 +299,17 @@ def _record_call(ledger: Any) -> None:
 
 
 def generate(settings: Settings, engine: str, avoid_topics: list[str], trend_notes: str = "",
-             attempts: int = 3, ledger: Any = None) -> dict[str, Any]:
+             attempts: int = 3, ledger: Any = None, recent: list[dict[str, Any]] | None = None,
+             angle: str | None = None) -> dict[str, Any]:
     system = (PROMPTS / f"{engine}_system.md").read_text(encoding="utf-8")
+    used_titles = [r["title"] for r in (recent or []) if r.get("title")]  # every title the check rejects
     user = (
         "Daha önce işlenen konular (bunları ve benzerlerini TEKRAR ETME):\n- "
         + "\n- ".join(avoid_topics or ["(henüz yok)"])
+        + ("\n\nDaha önce kullanılan başlıklar (TEKRAR ETME, benzerini de yazma):\n- "
+           + "\n- ".join(used_titles) if used_titles else "")
         + ("\n\nGüncel trend notları:\n" + trend_notes if trend_notes else "")
+        + ("\n\nBu videonun yaratıcı yaklaşımı (giriş, anlatım ve akış buna göre olsun):\n" + angle if angle else "")
         + "\n\nYeni ve özgün bir video senaryosu üret. Sadece JSON döndür."
     )
     last: list[str] = []
@@ -240,6 +324,8 @@ def generate(settings: Settings, engine: str, avoid_topics: list[str], trend_not
         script = _extract_json(answer)
         script["engine"] = engine
         last = validate(script, engine)
+        if not last and engine == "tech":
+            last = packaging_problems(script, recent)
         if not last:
             return script
         user += "\n\nÖnceki denemenin sorunları, düzelt: " + "; ".join(last)

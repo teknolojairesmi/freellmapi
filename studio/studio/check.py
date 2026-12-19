@@ -44,8 +44,15 @@ def check_llm(s: Settings) -> dict:
         ids = [m.get("id", "") for m in (r.json().get("data") or [])]
         want = s.llm_model
         has = any(i == want or i.endswith("/" + want) for i in ids) or want == "auto"
+        lite = [i.split("/")[-1] for i in ids if "flash-lite" in i]
+        fb = s.llm_fallback_model
+        fb_note = ""
+        if fb:
+            fb_has = any(i == fb or i.endswith("/" + fb) for i in ids)
+            fb_note = f"; yedek '{fb}' {'var' if fb_has else 'YOK'}"
         return _row(name, OK if has else FAIL,
-                    f"GET /models HTTP 200, {len(ids)} model; '{want}' {'var' if has else 'YOK'}"
+                    f"GET /models HTTP 200, {len(ids)} model; '{want}' {'var' if has else 'YOK'}{fb_note}"
+                    + (f"; flash-lite: {', '.join(lite)[:200]}" if lite else "")
                     + ("" if has else "; örnek: " + ", ".join(i.split("/")[-1] for i in ids if "flash" in i)[:300]))
     except requests.RequestException as exc:
         return _row("Senaryo modeli", FAIL, type(exc).__name__)
@@ -152,8 +159,25 @@ def check_youtube(s: Settings) -> dict:
         if not r.ok:
             return _row(name, FAIL, f"channels.list HTTP {r.status_code}")
         items = r.json().get("items") or []
-        return _row(name, OK if items else FAIL,
-                    f"kanal: {items[0]['snippet']['title']}" if items else "bu hesapta YouTube kanalı yok")
+        if not items:
+            return _row(name, FAIL, "bu hesapta YouTube kanalı yok")
+        # Reading the channel works with a read-only token; uploading needs the
+        # youtube.upload (or full youtube) scope, so check the token's scopes too.
+        info = requests.post("https://oauth2.googleapis.com/tokeninfo", data={"access_token": tok}, timeout=20)
+        if not info.ok:
+            return _row(name, FAIL, f"kanal: {items[0]['snippet']['title']}; yetki bilgisi okunamadı "
+                                    f"(tokeninfo HTTP {info.status_code})")
+        scopes = set((info.json().get("scope") or "").split())
+        can_upload = bool(scopes & {"https://www.googleapis.com/auth/youtube.upload",
+                                    "https://www.googleapis.com/auth/youtube",
+                                    "https://www.googleapis.com/auth/youtube.force-ssl"})
+        title = items[0]["snippet"]["title"]
+        if not can_upload:
+            granted = ", ".join(sorted(x.rsplit("/", 1)[-1] for x in scopes)) or "yok"
+            return _row(name, FAIL, f"kanal: {title}; ama YOUTUBE_REFRESH_TOKEN video yükleme iznine "
+                                    f"(youtube.upload) sahip değil (token'daki izinler: {granted}); "
+                                    "bir kez yeniden yetkilendirme gerekli")
+        return _row(name, OK, f"kanal: {title}; video yükleme izni var")
     except platforms.PlatformError as exc:
         return _row(name, FAIL, str(exc)[:200])
     except requests.RequestException as exc:

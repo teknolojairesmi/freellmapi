@@ -13,10 +13,16 @@ STATUS_TR = {
     "scripted": "senaryo hazır", "rendered": "render edildi", "qc_failed": "kalite kontrolden KALDI",
     "qc_passed": "kalite kontrol geçti, yayın sırasında", "approved": "onaylandı", "scheduled": "planlandı",
     "published": "yayınlandı", "failed": "üretim BAŞARISIZ",
+    "stocked": "STOKTA, yayına hazır (yayını siz yapacaksınız)",
+    "rejected": "stoklanmadı: başlık/açıklama/hashtag kurallarına uymadı",
 }
 POST_TR = {"pending": "gönderiliyor", "scheduled": "planlandı", "published": "yayınlandı", "error": "HATA",
            "dry_run": "deneme (gönderilmedi)", "gave_up": "HATA, 3 denemede yayınlanamadı",
-           "queued": "yayın saatini bekliyor", "uncertain": "BELİRSİZ, platformda kontrol et (otomatik tekrar yok)"}
+           "queued": "yayın saatini bekliyor", "uncertain": "BELİRSİZ, platformda kontrol et (otomatik tekrar yok)",
+           "stocked": "STOKTA, yayına hazır (yayını siz yapacaksınız)",
+           "rejected": "stoklanmadı: başlık/açıklama/hashtag kurallarına uymadı",
+           "private_locked": "YÜKLENDİ ama YouTube gizli tutuyor (yayınlanmadı)",
+           "uploaded": "yüklendi, herkese açık olduğu henüz doğrulanmadı"}
 
 
 def daily(settings: Settings, ledger: Ledger, day: str | None = None) -> str:

@@ -14,9 +14,9 @@ from zoneinfo import ZoneInfo
 from . import google_auth, pipeline, publisher, report, trends
 from .config import ENGINE_LABEL, Settings
 from .db import Ledger
-from .script import ScriptUnavailable, generate
+from .script import ScriptUnavailable, angle_for, generate
 
-QUOTA = {"comedy": 0, "tech": 4}
+QUOTA = {"comedy": 0, "tech": 5}
 
 
 def blocked_reason(settings: Settings, engine: str) -> str | None:
@@ -48,10 +48,12 @@ def run_engine(settings: Settings, ledger: Ledger, engine: str) -> dict:
         ledger.log("info", f"{engine} skipped: {reason}")
         return out
     have = sum(1 for v in ledger.videos_created_on(day) if v["engine"] == engine)
-    for _ in range(max(QUOTA[engine] - have, 0)):
+    for i in range(max(QUOTA[engine] - have, 0)):
         try:
             script = generate(settings, engine, ledger.recent_topics(engine),
-                              trends.notes(settings, ledger, engine), ledger=ledger)
+                              trends.notes(settings, ledger, engine), ledger=ledger,
+                              recent=ledger.recent_youtube_captions(engine),
+                              angle=angle_for(day, have + i) if engine == "tech" else None)
             vid = pipeline.register(settings, ledger, script)
         except ScriptUnavailable as exc:
             # The model service is down: do not hammer it for the remaining slots.
