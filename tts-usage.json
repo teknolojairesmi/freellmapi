@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 46046,
+  "chars": 47912,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -156,6 +156,12 @@
     "at": "2026-12-19T18:43:03+00:00",
     "chars": 1947,
     "source": "tech:20261219-tech-06-hava-trafik-kontrolunde-yapay-ze",
+    "run": "50525034605"
+   },
+   {
+    "at": "2026-12-19T18:46:08+00:00",
+    "chars": 1866,
+    "source": "tech:20261219-tech-07-yapay-zeka-ile-retinadan-erken-t",
     "run": "50525034605"
    }
   ]
