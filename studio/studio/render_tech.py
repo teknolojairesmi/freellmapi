@@ -600,7 +600,7 @@ class TechRenderer:
             cx, cyy = W // 2, 1180 + bounce
             btn = self.cta_color
             dd.polygon([(cx - 60, cyy), (cx + 60, cyy), (cx, cyy + 70)], fill=btn + (255,))
-            label = "YORUMLARA YAZ"
+            label = "TAKİP ET VE YORUMA YAZ"
             lw = self.small.getlength(label)
             dd.rounded_rectangle([W / 2 - lw / 2 - 36, 1290, W / 2 + lw / 2 + 36, 1380], 24, fill=btn + (255,))
             dark_btn = sum(btn) < 380
