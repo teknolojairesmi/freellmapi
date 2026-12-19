@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 44099,
+  "chars": 46046,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -151,6 +151,12 @@
     "chars": 1790,
     "source": "tech:20261219-tech-05-telefonda-programsiz-reklam-enge",
     "run": "50477815951"
+   },
+   {
+    "at": "2026-12-19T18:43:03+00:00",
+    "chars": 1947,
+    "source": "tech:20261219-tech-06-hava-trafik-kontrolunde-yapay-ze",
+    "run": "50525034605"
    }
   ]
  }
