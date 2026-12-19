@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 47912,
+  "chars": 49713,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -162,6 +162,12 @@
     "at": "2026-12-19T18:46:08+00:00",
     "chars": 1866,
     "source": "tech:20261219-tech-07-yapay-zeka-ile-retinadan-erken-t",
+    "run": "50525034605"
+   },
+   {
+    "at": "2026-12-19T18:52:02+00:00",
+    "chars": 1801,
+    "source": "tech:20261219-tech-08-telefon-bataryasini-sarj-etme-ef",
     "run": "50525034605"
    }
   ]
