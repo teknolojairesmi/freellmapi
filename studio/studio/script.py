@@ -278,8 +278,8 @@ def packaging_problems(script: dict[str, Any], recent: list[dict[str, Any]] | No
     problems = title_problems(yt.get("title", ""))
     if not 1 <= len(EMOJI.findall(yt.get("title", ""))) <= 2:
         problems.append("youtube.title needs 1-2 fitting emojis")
-    if len(yt.get("description", "").strip()) < 40:
-        problems.append("youtube.description must be 2-3 real sentences")
+    if len(yt.get("description", "").strip()) < 200:
+        problems.append("youtube.description must be 4-6 real sentences (at least 200 characters)")
     for pl in ("youtube", "instagram", "tiktok"):
         tags = _norm_tags(caps.get(pl, {}).get("hashtags", []))
         if len(tags - GENERIC_TAGS) < 2:

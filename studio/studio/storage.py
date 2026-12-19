@@ -140,7 +140,7 @@ def suggested_time(s: Settings, ledger, video_id: str) -> str:
     stocked = [o["id"] for o in ledger.videos_created_on(video_id[:8]) if o["status"] == "stocked"]
     # A stocked video without a saved time keeps its own position; a new one takes the next slot.
     i = stocked.index(video_id) if video_id in stocked else len(stocked)
-    return SUGGESTED_TIMES[min(i, len(SUGGESTED_TIMES) - 1)]
+    return SUGGESTED_TIMES[i % len(SUGGESTED_TIMES)]   # a second batch the same day starts again at 12:00
 
 
 def _share_text(script: dict, when: str = "") -> str:

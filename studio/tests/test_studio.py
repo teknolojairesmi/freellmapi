@@ -236,7 +236,7 @@ class EngineSeparationTests(unittest.TestCase):
         from studio import scheduler
         calls = []
 
-        def fake(settings, ledger, engine):
+        def fake(settings, ledger, engine, extra=None):
             calls.append(engine)
             raise RuntimeError("boom")
         orig = scheduler.run_engine
@@ -811,7 +811,7 @@ class YouTubeReadBackTests(unittest.TestCase):
 
 
 class PackagingRulesTests(unittest.TestCase):
-    def _script(self, title, yt_tags, desc="Wi-Fi 7 neden bu kadar hızlı? Üç yeniliği kısaca anlattık, sen ne düşünüyorsun? 👇"):
+    def _script(self, title, yt_tags, desc="Wi-Fi 7 neden bu kadar hızlı? Üç yeniliği kısaca anlattık, sen ne düşünüyorsun? 👇 Modem, telefon ve bilgisayar tarafında neyin değiştiğini, hangi cihazların bu hızı gerçekten kullanabildiğini ve evde kurulum yaparken nelere dikkat etmen gerektiğini sade bir dille özetledik."):
         return {"captions": {
             "youtube": {"title": title, "description": desc, "hashtags": yt_tags},
             "instagram": {"caption": "x", "hashtags": ["#wifi7", "#modem", "#internet", "#teknoloji", "#ag"]},
@@ -880,7 +880,7 @@ class StockModeTests(unittest.TestCase):
     def _script(self, title):
         sc = json.loads(json.dumps(EXAMPLE))
         sc["captions"]["youtube"].update({"title": title, "description":
-                                          "Wi-Fi 7 neden bu kadar hızlı? Üç yeniliği anlattık, sen ne düşünüyorsun? 👇",
+                                          "Wi-Fi 7 neden bu kadar hızlı? Üç yeniliği anlattık, sen ne düşünüyorsun? 👇 Modem, telefon ve bilgisayar tarafında neyin değiştiğini, hangi cihazların bu hızı gerçekten kullanabildiğini ve evde kurulum yaparken nelere dikkat etmen gerektiğini sade bir dille özetledik.",
                                           "hashtags": ["#shorts", "#wifi7", "#modem"]})
         sc["captions"]["instagram"]["hashtags"] = ["#wifi7", "#modem", "#internet", "#teknoloji", "#ag"]
         sc["captions"]["tiktok"]["hashtags"] = ["#wifi7", "#modem", "#shorts"]
@@ -1083,6 +1083,38 @@ class VisualStyleTests(unittest.TestCase):
         self.assertEqual(_stat_of({"stat": "HIZLI"}), "")
         self.assertEqual(_compare_of({"compare": ["HDD", "SSD"]}), ("HDD", "SSD"))
         self.assertIsNone(_compare_of({"compare": ["tek"]}))
+
+
+class ManualBatchTests(unittest.TestCase):
+    def test_extra_batch_runs_even_when_todays_quota_is_done(self):
+        from unittest import mock
+        from studio import scheduler
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", llm_base_url="https://x/v1")
+            led = Ledger(s.db_path)
+            with mock.patch.object(scheduler, "blocked_reason", return_value=None), \
+                    mock.patch.object(scheduler, "generate", side_effect=RuntimeError("x")) as gen:
+                scheduler.run_engine(s, led, "tech")
+                self.assertEqual(gen.call_count, 5)
+                gen.reset_mock()
+                scheduler.run_engine(s, led, "tech", extra=2)
+                self.assertEqual(gen.call_count, 2)
+
+    def test_second_batch_times_start_again(self):
+        from studio import storage
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech")
+            led = Ledger(s.db_path)
+            for i in range(5):
+                led.add_video(f"20261219-{i}", "tech", str(i), str(i), EXAMPLE)
+                led.update_video(f"20261219-{i}", status="stocked")
+            self.assertEqual(storage.suggested_time(s, led, "20261219-9"), "12:00")
+
+    def test_short_description_is_rejected(self):
+        from studio.script import packaging_problems
+        sc = PackagingRulesTests()._script("Wi-Fi 7 modeminizi çöpe mi atacak? 🤯", ["#shorts", "#wifi7", "#modem"],
+                                           desc="Kısa bir açıklama. 👇")
+        self.assertTrue(any("4-6" in p for p in packaging_problems(sc)))
 
 
 if __name__ == "__main__":

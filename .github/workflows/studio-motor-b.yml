@@ -10,12 +10,11 @@ name: Studio Motor B (teknoloji)
 #   description, hashtags ready to paste) and a daily list stok-<date>.md.
 # - No YouTube/Instagram/TikTok upload, no tokens, no Metricool, no paid service.
 on:
-  schedule:
-    - cron: "0 5 * * *"      # production + stock, 08:00 Istanbul
+  # No schedule: the user runs production by hand (2026-12-19: "artık herşeyi manuel yapacağım").
   workflow_dispatch:
     inputs:
       command:
-        description: "daily | stock | report | backup"
+        description: "daily | extra | stock | report | backup"
         required: true
         default: report
 
@@ -40,7 +39,7 @@ jobs:
       STUDIO_PLATFORMS: youtube,instagram,tiktok   # captions are written for all three; nothing is posted
       STUDIO_PUBLISHER: none                       # stock mode: never publishes (user decision 2026-12-19)
       STUDIO_LLM_MODEL: ${{ vars.STUDIO_LLM_MODEL }}
-      STUDIO_LLM_MAX_CALLS_PER_DAY: ${{ vars.STUDIO_LLM_MAX_CALLS_PER_DAY || '18' }}   # 5 videos x up to 3 tries + margin; Gemini free tier
+      STUDIO_LLM_MAX_CALLS_PER_DAY: ${{ vars.STUDIO_LLM_MAX_CALLS_PER_DAY || '30' }}   # up to 10 videos a day (manual extra batch); Gemini free tier
       STUDIO_TTS_PROVIDER: google
       GOOGLE_TTS_VOICE: ${{ vars.GOOGLE_TTS_VOICE || 'tr-TR-Wavenet-E' }}
       # Real Google voice synthesis (user approved 2026-12-18), free quota only.
@@ -76,7 +75,7 @@ jobs:
           INPUT_COMMAND: ${{ github.event.inputs.command }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            case "$INPUT_COMMAND" in daily|stock|report|backup) ;; *) echo "not allowed in stock mode: $INPUT_COMMAND"; exit 1;; esac
+            case "$INPUT_COMMAND" in daily|extra|stock|report|backup) ;; *) echo "not allowed in stock mode: $INPUT_COMMAND"; exit 1;; esac
             echo "args=$INPUT_COMMAND" >> "$GITHUB_OUTPUT"
           else
             echo "args=daily" >> "$GITHUB_OUTPUT"
