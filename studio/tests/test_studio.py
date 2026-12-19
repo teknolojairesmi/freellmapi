@@ -1057,5 +1057,33 @@ class ReviewFixesTests(unittest.TestCase):
         self.assertIn("rejected", STATUS_TR)
 
 
+class VisualStyleTests(unittest.TestCase):
+    def test_five_videos_get_five_styles_and_order_changes_daily(self):
+        from studio.render_tech import STYLES, style_for
+        self.assertEqual(len({style_for("20261219", i) for i in range(5)}), 5)
+        self.assertNotEqual([style_for("20261219", i) for i in range(5)],
+                            [style_for("20261220", i) for i in range(5)])
+        self.assertTrue(set(STYLES) >= {"neon", "kagit", "plan", "pop", "sinema"})
+
+    def test_every_style_renders_stat_and_compare_frames(self):
+        from studio.render_tech import STYLES, H, W, Segment, TechRenderer, Timeline
+        for st in STYLES:
+            segs = [Segment(0, 3, "İLK DİSK", (0, 229, 255), None, 0, stat="250 KG"),
+                    Segment(3, 5, "HANGİSİ?", (255, 46, 196), None, 1, compare=("HDD", "SSD")),
+                    Segment(5, 7, "SON", (170, 255, 0), None, 2)]
+            r = TechRenderer(Timeline(duration=8, segments=segs, hook="Kanca", hook_end=1.0, cta="Yaz",
+                                      cta_start=7, seed=5, beats=[3, 5, 7], style=st))
+            for sec in (0.5, 2, 3.05, 4, 6, 7.5):
+                self.assertEqual(r.frame(int(sec * 30)).shape, (H, W, 3), st)
+
+    def test_stat_and_compare_are_validated(self):
+        from studio.pipeline import _compare_of, _stat_of
+        self.assertEqual(_stat_of({"stat": "250 KG"}), "250 KG")
+        self.assertEqual(_stat_of({"stat": "çok büyük bir değer burada"}), "")
+        self.assertEqual(_stat_of({"stat": "HIZLI"}), "")
+        self.assertEqual(_compare_of({"compare": ["HDD", "SSD"]}), ("HDD", "SSD"))
+        self.assertIsNone(_compare_of({"compare": ["tek"]}))
+
+
 if __name__ == "__main__":
     unittest.main()

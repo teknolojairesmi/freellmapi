@@ -54,6 +54,19 @@ def video_dir(settings: Settings, video_id: str) -> Path:
     return d
 
 
+def _stat_of(sc: dict) -> str:
+    """A short number/value for the scene's big counter ("250 KG", "%80"); else nothing."""
+    v = str(sc.get("stat") or "").strip()
+    return v if 0 < len(v) <= 12 and any(ch.isdigit() for ch in v) else ""
+
+
+def _compare_of(sc: dict) -> tuple[str, str] | None:
+    v = sc.get("compare")
+    if isinstance(v, (list, tuple)) and len(v) == 2 and all(isinstance(x, str) and 0 < len(x.strip()) <= 18 for x in v):
+        return (v[0].strip(), v[1].strip())
+    return None
+
+
 def produce_tech(settings: Settings, ledger: Ledger, video_id: str) -> dict:
     row = ledger.get_video(video_id)
     script = json.loads(row["script_json"])
@@ -84,7 +97,8 @@ def produce_tech(settings: Settings, ledger: Ledger, video_id: str) -> dict:
             start, t = t, t + sv.duration + SCENE_TAIL
             accent = ACCENTS.get(sc.get("accent", ""), ACCENTS[accents[i % len(accents)]])
             segs.append(Segment(start if i else 0.0, t, sc["onscreen"], accent,
-                                Path(out / sc["image"]) if sc.get("image") else None, i))
+                                Path(out / sc["image"]) if sc.get("image") else None, i,
+                                stat=_stat_of(sc), compare=_compare_of(sc)))
     finally:
         # Record what Google actually billed even if a later scene failed.
         if settings.tts_provider == "google" and billed:
@@ -132,7 +146,8 @@ def produce_tech(settings: Settings, ledger: Ledger, video_id: str) -> dict:
     # 4) Render.
     tl = Timeline(duration=duration, segments=segs, hook=script["hook"], hook_end=HOOK_LEN,
                   cta=script["cta"], cta_start=cta_start, seed=seed % 1000,
-                  beats=sorted(set([s.start for s in segs[1:]] + [cta_start])))
+                  beats=sorted(set([s.start for s in segs[1:]] + [cta_start])),
+                  style=script.get("style") or "neon")
     r = TechRenderer(tl)
     r.render(out / "final.mp4", out / "mix.wav", out / "subtitles.ass")
     r.cover(out / "cover.jpg", script["titles"][0])

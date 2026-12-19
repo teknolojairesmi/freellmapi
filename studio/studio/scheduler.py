@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 from . import google_auth, pipeline, publisher, report, trends
 from .config import ENGINE_LABEL, Settings
 from .db import Ledger
+from .render_tech import style_for
 from .script import ScriptUnavailable, angle_for, generate
 
 QUOTA = {"comedy": 0, "tech": 5}
@@ -54,6 +55,8 @@ def run_engine(settings: Settings, ledger: Ledger, engine: str) -> dict:
                               trends.notes(settings, ledger, engine), ledger=ledger,
                               recent=ledger.recent_youtube_captions(engine),
                               angle=angle_for(day, have + i) if engine == "tech" else None)
+            if engine == "tech":
+                script["style"] = style_for(day, have + i)   # a different look for each video of the day
             vid = pipeline.register(settings, ledger, script)
         except ScriptUnavailable as exc:
             # The model service is down: do not hammer it for the remaining slots.
