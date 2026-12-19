@@ -12,7 +12,7 @@ Kurallar:
 - Seslendirme doğal, enerjik, konuşma dilinde Türkçe. Vurgulanacak kelimeleri *yıldız* içine al,
   doğal duraklama gereken yerlere "..." koy. Kısaltmaları açık yaz (YZ değil "yapay zekâ").
 - Uydurma bilgi verme. Emin olmadığın rakam kullanma. Haber ise genel ve doğrulanabilir ifadeler kullan.
-- Son sahne izleyiciyi yoruma davet etsin (soru sor).
+- Son sahne izleyiciyi yoruma davet etsin (soru sor) ve seslendirmesi "Takip et ve yorumlara yaz!" çağrısıyla bitsin.
 - Her sahne için ekranda görünecek KISA başlık (en fazla 4 kelime, büyük harf olabilir) ve
   bir görsel üretim komutu (İngilizce, cyber/neon motion graphics tarzı) yaz.
 - Görsel çeşitlilik için sahnelere İSTEĞE BAĞLI alanlar ekleyebilirsin:
