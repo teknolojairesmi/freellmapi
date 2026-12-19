@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 36234,
+  "chars": 38239,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -126,6 +126,12 @@
     "at": "2026-12-19T10:46:45+00:00",
     "chars": 1835,
     "source": "tech:20261219-tech-01-google-arastirmacisinin-yapay-ze",
+    "run": "50477815951"
+   },
+   {
+    "at": "2026-12-19T10:49:34+00:00",
+    "chars": 2005,
+    "source": "tech:20261219-tech-02-yapay-zekanin-giris-seviyesi-isl",
     "run": "50477815951"
    }
   ]
