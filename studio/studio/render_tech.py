@@ -275,7 +275,7 @@ class TechRenderer:
         self.parts = np.column_stack([self.rng.uniform(0, W, n), self.rng.uniform(0, H, n),
                                       self.rng.uniform(0.5, 2.2, n), self.rng.uniform(2, 6, n)])
         if st == "sinema":   # a few film-grain frames, reused in turn
-            self.grain = [self.rng.normal(0, 9, (H // 2, W // 2, 1)).astype(np.float32) for _ in range(4)]
+            self.grain = [self.rng.normal(0, 5, (H // 2, W // 2, 1)).astype(np.float32) for _ in range(4)]
         if st == "uzay":     # star field flying towards the camera
             n = 420
             self.stars = np.column_stack([self.rng.uniform(-1, 1, n), self.rng.uniform(-1, 1, n),
@@ -667,6 +667,7 @@ class TechRenderer:
                "-i", str(audio_path),
                "-vf", ",".join(vf),
                "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-profile:v", "high",
+               "-maxrate", "8M", "-bufsize", "16M",   # film grain must not blow the file up
                "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
                "-movflags", "+faststart", "-shortest", str(out_path)]
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
