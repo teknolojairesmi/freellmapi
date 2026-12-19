@@ -125,12 +125,20 @@ SUGGESTED_TIMES = ("12:00", "16:00", "18:00", "20:00", "21:00")
 
 
 def suggested_time(s: Settings, ledger, video_id: str) -> str:
-    # Only videos that are (or will be) in stock take a time, so a failed or
-    # rejected video never pushes the stocked ones into later slots.
-    day = video_id[:8]
-    ids = [v["id"] for v in ledger.videos_created_on(day) if v["status"] in ("qc_passed", "stocked")]
-    i = ids.index(video_id) if video_id in ids else 0
-    return SUGGESTED_TIMES[min(i, len(SUGGESTED_TIMES) - 1)]
+    """The video's publish time: fixed once it is stocked, otherwise the next free slot.
+
+    The time is saved with the video when it is stocked, so the share file and the
+    daily list always agree, and failed, rejected or not-yet-uploaded videos never
+    take a slot.
+    """
+    import json
+    v = ledger.get_video(video_id)
+    if v is not None:
+        saved = json.loads(v["script_json"] or "{}").get("stock_time")
+        if saved:
+            return saved
+    used = sum(1 for o in ledger.videos_created_on(video_id[:8]) if o["status"] == "stocked")
+    return SUGGESTED_TIMES[min(used, len(SUGGESTED_TIMES) - 1)]
 
 
 def _share_text(script: dict, when: str = "") -> str:
@@ -178,12 +186,14 @@ def stock_videos(s: Settings, ledger) -> dict:
         share = folder / "paylasim.txt"
         try:
             folder.mkdir(parents=True, exist_ok=True)
-            share.write_text(_share_text(script, suggested_time(s, ledger, v["id"])), encoding="utf-8")
+            when = suggested_time(s, ledger, v["id"])
+            share.write_text(_share_text(script, when), encoding="utf-8")
             publish_file(s, share, f"{v['id']}-paylasim.txt", "text/plain")
         except (StorageError, OSError) as exc:
             ledger.log("error", f"stok dosyası yüklenemedi: {exc}", v["id"])
             continue
-        ledger.update_video(v["id"], status="stocked")
+        script["stock_time"] = when
+        ledger.update_video(v["id"], status="stocked", script_json=json.dumps(script, ensure_ascii=False))
         ledger.log("info", "stoklandı (yayın kullanıcıda)", v["id"])
         out["stocked"].append(v["id"])
 

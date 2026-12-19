@@ -921,6 +921,10 @@ class StockModeTests(unittest.TestCase):
         self.assertIn("#wifi7", share)
 
 
+def _share_of(led, vid):
+    return json.loads(led.get_video(vid)["script_json"]).get("stock_time", "")
+
+
 class ReviewFixesTests(unittest.TestCase):
     def test_not_found_model_falls_back_instead_of_crashing(self):
         from unittest import mock
@@ -1016,6 +1020,24 @@ class ReviewFixesTests(unittest.TestCase):
             with mock.patch.object(storage, "publish_file", side_effect=pub):
                 out = storage.stock_videos(s, led)
         self.assertEqual(out["stocked"], ["20261219-b"])
+        self.assertIn("12:00", calls and _share_of(led, "20261219-b"))
+
+    def test_daily_list_keeps_the_time_written_in_the_share_file(self):
+        from unittest import mock
+        from studio import storage
+        sc = StockModeTests()._script
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", publisher="none")
+            led = Ledger(s.db_path)
+            led.add_video("20261219-a", "tech", "a", "a", sc("Wi-Fi 7 modeminizi çöpe mi atacak? 🤯🚀"))
+            led.update_video("20261219-a", status="qc_passed")        # not archived yet
+            led.add_video("20261219-b", "tech", "b", "b", sc("İlk 1 GB disk neden 250 kiloydu? 😱"))
+            led.update_video("20261219-b", status="qc_passed", public_url="https://h/r/b.mp4")
+            with mock.patch.object(storage, "publish_file", side_effect=lambda *a, **k: "x"):
+                storage.stock_videos(s, led)
+                self.assertEqual(storage.suggested_time(s, led, "20261219-b"), "12:00")
+                led.update_video("20261219-a", status="rejected")       # a later run rejects A
+                self.assertEqual(storage.suggested_time(s, led, "20261219-b"), "12:00")
 
     def test_report_translates_stock_statuses(self):
         from studio.report import STATUS_TR
