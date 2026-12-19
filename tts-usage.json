@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 49713,
+  "chars": 51524,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -168,6 +168,12 @@
     "at": "2026-12-19T18:52:02+00:00",
     "chars": 1801,
     "source": "tech:20261219-tech-08-telefon-bataryasini-sarj-etme-ef",
+    "run": "50525034605"
+   },
+   {
+    "at": "2026-12-19T18:54:18+00:00",
+    "chars": 1811,
+    "source": "tech:20261219-tech-09-geleneksel-sifre-vs-passkey",
     "run": "50525034605"
    }
   ]
