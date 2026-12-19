@@ -1,0 +1,35 @@
+{
+  "engine": "tech",
+  "style": "aurora",
+  "topic": "Zipline: Ruanda'da kan taşıyan dronlar",
+  "idea": "Bir girişim, yolların ulaşamadığı hastanelere kanı dronla, paraşütle bırakıyor; bir araştırmaya göre doğum sonrası kanamadan anne ölümleri %51'e varan oranda azaldı.",
+  "titles": ["Gökten Kan Yağıyor: Hayat Kurtaran Dron Girişimi 🚁🩸", "Paraşütle Gelen Kan Anneleri Kurtarıyor 🤯", "Bu Girişim Ambulanstan Hızlı 🚀"],
+  "thumbnail_idea": "Gece gökyüzünde kırmızı paraşütlü küçük bir kutu, altta bir hastane çatısı, üstte '%51 DAHA AZ ÖLÜM' yazısı",
+  "hook": "Bu girişim, kanı gökten paraşütle yolluyor.",
+  "scenes": [
+    {"onscreen": "GÖKTEN GELEN KAN", "narration": "Bir hastanede kan bitti... ve en yakın kan bankası saatlerce uzakta. Bu girişim, kanı *gökten*, paraşütle yolluyor.", "visual_prompt": "small drone dropping a red parachute box over a rural hospital", "accent": "magenta"},
+    {"onscreen": "ZIPLINE · 2016", "narration": "Adı *Zipline*. 2016'da Ruanda'da, uzak hastanelere dronla kan taşımaya başladı.", "visual_prompt": "fixed-wing delivery drone flying over green hills", "accent": "cyan", "stat": "2016"},
+    {"onscreen": "YOL MU, DRON MU?", "narration": "Kamyonla saatler süren yolculuk... dron ile sadece *dakikalar* sürüyor. Hastane siparişi mesajla veriyor, kutu birazdan kapıya iniyor.", "visual_prompt": "split screen truck on muddy road versus drone in the sky", "accent": "lime", "compare": ["KAMYON: SAATLER", "DRON: DAKİKALAR"]},
+    {"onscreen": "DAHA AZ ANNE ÖLÜMÜ", "narration": "Sonuç mu? Bir araştırmaya göre, doğum sonrası kanama yüzünden hastanede ölen anne sayısı *yüzde elli bire varan* oranda azaldı.", "visual_prompt": "glowing hospital cross with a rising heartbeat line", "accent": "amber", "stat": "%51"},
+    {"onscreen": "FİKİR BASİT, ETKİ DEV", "narration": "Fikir basit: Zor olan yolu değil, *gökyüzünü* kullanmak. Bugün aynı yöntem ilaç ve aşı taşımak için de kullanılıyor.", "visual_prompt": "many drones over a map connecting villages with light lines", "accent": "cyan"},
+    {"onscreen": "SENCE SIRADA NE VAR?", "narration": "Sence Türkiye'de dronla ilk ne taşınmalı? Takip et ve yorumlara yaz!", "visual_prompt": "drone silhouette against a sunrise, question mark", "accent": "magenta"}
+  ],
+  "cta": "Sence Türkiye'de dronla ilk ne taşınmalı?",
+  "sound_design": "Pervane uğultusu ile açılış, paraşüt açılma sesi, rakamlarda sayaç tıkları, sonda yükselen umutlu bir ton.",
+  "captions": {
+    "youtube": {
+      "title": "Gökten Kan Yağıyor: Hayat Kurtaran Dron Girişimi 🚁🩸",
+      "description": "Zipline adlı girişim 2016'dan beri Ruanda'da uzak hastanelere kanı dronla taşıyor ve kutuyu paraşütle hastanenin kapısına bırakıyor. Kamyonla saatler süren yolculuk böylece dakikalara iniyor. Ruanda'daki hastaneler üzerine yapılan bir araştırmaya göre, doğum sonrası kanama nedeniyle hastanede yaşanan anne ölümleri %51'e varan oranda azaldı. Basit bir fikir: zor yolu değil, gökyüzünü kullanmak. Sence Türkiye'de dronla ilk ne taşınmalı? Takip et ve yorumlara yaz! 👇",
+      "tags": ["zipline", "dron", "girişim", "sağlık teknolojisi", "ruanda", "kan bağışı", "drone teslimat", "hayat kurtaran teknoloji"],
+      "hashtags": ["#shorts", "#zipline", "#dronteslimat", "#girişim", "#sağlıkteknolojisi"]
+    },
+    "instagram": {
+      "caption": "Kan bitti, en yakın kan bankası saatlerce uzakta... Zipline bu sorunu gökyüzünden çözdü 🚁 Ruanda'da hastanelere dronla kan taşıyan bu girişim, kutuyu paraşütle bırakıyor ve yolculuğu dakikalara indiriyor. Bir araştırmaya göre doğum sonrası kanamadan anne ölümleri %51'e varan oranda azaldı. Takip et, sence Türkiye'de dronla ilk ne taşınmalı? 👇",
+      "hashtags": ["#zipline", "#dronteslimat", "#girişimcilik", "#sağlıkteknolojisi", "#hayatkurtaran"]
+    },
+    "tiktok": {
+      "caption": "Bu girişim kanı gökten paraşütle yolluyor 🚁🩸 Ruanda'da anne ölümlerini %51'e varan oranda azalttığı söyleniyor. Türkiye'de dronla ilk ne taşınmalı? Takip et ve yorumlara yaz!",
+      "hashtags": ["#zipline", "#dronteslimat", "#girişim", "#teknoloji"]
+    }
+  }
+}
