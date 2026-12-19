@@ -87,19 +87,15 @@ class Timeline:
 
 
 # Visual styles: each video of the day gets a different look (see style_for).
-STYLES = ("neon", "kagit", "plan", "pop", "sinema")
+STYLES = ("neon", "aurora", "uzay", "terminal", "sinema")
 
 # Per-style colour sets; the video's seed picks one, so the same style varies too.
 PALETTES = {
-    "kagit": [[(255, 92, 57), (0, 112, 243), (16, 185, 129), (245, 158, 11), (139, 92, 246)],
-              [(230, 57, 70), (29, 53, 87), (69, 123, 157), (241, 143, 1), (42, 157, 143)],
-              [(0, 150, 136), (255, 87, 34), (63, 81, 181), (233, 30, 99), (121, 85, 72)]],
-    "plan": [[(255, 214, 0)], [(0, 255, 200)], [(255, 120, 90)]],
-    "pop": [[(255, 61, 127), (255, 170, 0)], [(0, 198, 255), (0, 90, 255)],
-            [(124, 58, 237), (236, 72, 153)], [(16, 185, 129), (37, 99, 235)], [(249, 115, 22), (220, 38, 38)]],
+    "aurora": [[(0, 255, 170), (120, 80, 255)], [(255, 90, 200), (80, 160, 255)], [(0, 200, 255), (180, 255, 120)]],
+    "uzay": [[(90, 170, 255)], [(255, 140, 70)], [(190, 110, 255)]],
+    "terminal": [[(0, 255, 140), (255, 176, 0)], [(0, 230, 255), (0, 255, 140)], [(255, 176, 0), (0, 230, 255)]],
     "sinema": [[(255, 170, 80)], [(120, 200, 255)], [(255, 120, 120)]],
 }
-INK = (22, 22, 34)
 CREAM = (245, 235, 215)
 
 
@@ -170,8 +166,6 @@ def _layout_words(text: str, font: ImageFont.FreeTypeFont, max_w: int, center_y:
         else:
             lines[-1].append(w)
     asc, desc = font.getmetrics()
-    if style == "kagit":
-        line_gap = max(line_gap, 1.22)   # room for the colour chips
     lh = int((asc + desc) * line_gap)
     total_h = lh * len(lines)
     y0 = center_y - total_h // 2
@@ -193,17 +187,7 @@ def _layout_words(text: str, font: ImageFont.FreeTypeFont, max_w: int, center_y:
 
 def _word_image(w: str, font, ww: int, hh: int, pad: int, color, accent, style: str) -> Image.Image:
     layer = Image.new("RGBA", (ww, hh), (0, 0, 0, 0))
-    if style == "kagit":     # white word on a colour chip, like a sticker label
-        d = ImageDraw.Draw(layer)
-        asc, desc = font.getmetrics()
-        d.rounded_rectangle([pad - 16, pad + 6, ww - pad + 16, pad + asc + desc - 2], 18, fill=accent + (255,))
-        d.text((pad, pad), w, font=font, fill=(255, 255, 255, 255))
-        return layer
-    if style == "pop":       # thick black outline, comic-sticker look
-        ImageDraw.Draw(layer).text((pad, pad), w, font=font, fill=(255, 255, 255, 255),
-                                   stroke_width=11, stroke_fill=(0, 0, 0, 255))
-        return layer
-    if style in ("plan", "sinema"):
+    if style in ("aurora", "sinema"):
         sh = Image.new("RGBA", (ww, hh), (0, 0, 0, 0))
         ImageDraw.Draw(sh).text((pad + 3, pad + 6), w, font=font, fill=(0, 0, 0, 170))
         layer.alpha_composite(sh.filter(ImageFilter.GaussianBlur(6)))
@@ -251,16 +235,10 @@ class TechRenderer:
         self.rng = np.random.default_rng(tl.seed)
         pal_opts = PALETTES.get(st)
         self.pal = pal_opts[tl.seed % len(pal_opts)] if pal_opts else None
-        if st == "kagit":   # scene colours come from the paper palette
+        if self.pal:   # scene colours come from the style's palette
             for seg in tl.segments:
                 seg.accent = self.pal[seg.index % len(self.pal)]
-        elif st in ("plan", "sinema"):
-            for seg in tl.segments:
-                seg.accent = self.pal[0]
-        elif st == "pop":
-            for seg in tl.segments:
-                seg.accent = self.pal[seg.index % 2]
-        self.text_color = {"kagit": INK, "sinema": CREAM}.get(st, (255, 255, 255))
+        self.text_color = CREAM if st == "sinema" else (255, 255, 255)
         weight = "Bold" if st == "sinema" else "Black"
         self.scan = _scanlines() if st == "neon" else None
         self.bgs: dict[int, np.ndarray] = {}
@@ -277,19 +255,17 @@ class TechRenderer:
             text = upper_tr(seg.onscreen) if st != "sinema" else seg.onscreen
             f = _fit_font(text, weight, 140 if st != "sinema" else 120, 880, 2)
             cy = 1080 if seg.index in has_center else 1050
-            self.sprites[seg.index] = _layout_words(text, f, 880, cy, self.text_color if st != "kagit" else (255, 255, 255),
+            self.sprites[seg.index] = _layout_words(text, f, 880, cy, self.text_color,
                                                     seg.accent, style=st)
         hook = upper_tr(tl.hook) if st != "sinema" else tl.hook
         hook_font = _fit_font(hook, weight, 190 if st != "sinema" else 150, 920, 4)
-        self.hook_sprites = _layout_words(hook, hook_font, 920, 800, self.text_color if st != "kagit" else (255, 255, 255),
+        self.hook_sprites = _layout_words(hook, hook_font, 920, 800, self.text_color,
                                           tl.segments[0].accent, stagger=0.06, style=st)
         cta = upper_tr(tl.cta) if st != "sinema" else tl.cta
         cta_font = _fit_font(cta, weight, 110, 880, 4)
-        self.cta_color = {"kagit": INK, "plan": (255, 214, 0), "pop": (0, 0, 0)}.get(st, (255, 46, 196))
-        if st in ("plan", "sinema"):
-            self.cta_color = self.pal[0]
-        cta_accent = self.cta_color if st != "pop" else self.pal[0]
-        self.cta_sprites = _layout_words(cta, cta_font, 880, 860, self.text_color if st != "kagit" else (255, 255, 255),
+        self.cta_color = self.pal[0] if self.pal else (255, 46, 196)
+        cta_accent = self.cta_color
+        self.cta_sprites = _layout_words(cta, cta_font, 880, 860, self.text_color,
                                          cta_accent, style=st)
         self.mono = ImageFont.truetype(mono_path(), 30)
         self.brand_font = ImageFont.truetype(font_path("Black"), 40)
@@ -300,36 +276,41 @@ class TechRenderer:
                                       self.rng.uniform(0.5, 2.2, n), self.rng.uniform(2, 6, n)])
         if st == "sinema":   # a few film-grain frames, reused in turn
             self.grain = [self.rng.normal(0, 9, (H // 2, W // 2, 1)).astype(np.float32) for _ in range(4)]
-        if st == "pop":
-            self.pop_shapes = [(self.rng.uniform(0, W), self.rng.uniform(0, H), self.rng.uniform(80, 260),
-                                self.rng.uniform(0.2, 0.7), self.rng.uniform(0, 6.3)) for _ in range(9)]
-        if st == "kagit":
-            self.paper_shapes = [(self.rng.uniform(80, W - 80), self.rng.uniform(250, 1500), self.rng.uniform(50, 120),
-                                  int(self.rng.integers(0, 3)), self.rng.uniform(-30, 30)) for _ in range(7)]
+        if st == "uzay":     # star field flying towards the camera
+            n = 420
+            self.stars = np.column_stack([self.rng.uniform(-1, 1, n), self.rng.uniform(-1, 1, n),
+                                          self.rng.uniform(0.05, 1, n)])
+        if st == "terminal":
+            words = ("init", "load", "model", "tensor", "cache", "sync", "node", "kernel", "byte", "core",
+                     "chip", "ram", "gpu", "npu", "ok", "0x", "ping", "fetch", "build", "run")
+            self.code = [" ".join(f"{self.rng.choice(words)}{'()' if self.rng.random() < .3 else ''}"
+                                  for _ in range(int(self.rng.integers(2, 6)))) for _ in range(60)]
+            self.term_font = ImageFont.truetype(mono_path(), 34)
 
     # -- static backgrounds -----------------------------------------------
     def _background(self, accent) -> np.ndarray:
         st = self.style
         y = np.linspace(0, 1, H, dtype=np.float32)[:, None, None]
-        if st == "kagit":
-            img = np.ones((H, W, 3), dtype=np.float32) * np.array([246, 241, 230], dtype=np.float32)
-            dots = np.zeros((H, W), dtype=np.float32)
-            dots[24::48, 24::48] = 1
-            img -= dots[..., None] * 60
+        if st == "aurora":
+            img = np.array([8, 12, 30], dtype=np.float32) * (1 - y) + np.array([2, 3, 10], dtype=np.float32) * y
+            return np.broadcast_to(img, (H, W, 3)).copy()
+        if st == "uzay":
+            img = np.array([3, 4, 14], dtype=np.float32) * np.ones((H, W, 3), dtype=np.float32)
+            # planet rising from the bottom with a glowing rim
+            xx = np.linspace(-1, 1, W, dtype=np.float32)[None, :]
+            yy = np.linspace(0, 1, H, dtype=np.float32)[:, None]
+            cx, cy, r = 0.0, 1.17, 1.3
+            dist = np.sqrt((xx - cx) ** 2 + ((yy - cy) * (H / (W / 2))) ** 2)   # square pixels
+            inside = dist < r
+            rim = np.exp(-((dist - r) ** 2) / 0.0012)
+            halo = np.clip(1 - (dist - r) / 0.5, 0, 1) ** 3 * (dist > r)
+            col = np.array(accent, dtype=np.float32)
+            img += (rim * 1.0 + halo * 0.35)[..., None] * col
+            img[inside] = img[inside] * 0.2 + np.array([10, 12, 24], dtype=np.float32)
             return np.clip(img, 0, 255)
-        if st == "plan":
-            img = np.array([14, 52, 110], dtype=np.float32) * (1 - y) + np.array([6, 26, 64], dtype=np.float32) * y
-            img = np.broadcast_to(img, (H, W, 3)).copy()
-            img[::60, :, :] += 22
-            img[:, ::60, :] += 22
-            img[::300, :, :] += 45
-            img[:, ::300, :] += 45
-            return np.clip(img, 0, 255)
-        if st == "pop":
-            a, b = (np.array(c, dtype=np.float32) for c in self.pal)
-            x = np.linspace(0, 1, W, dtype=np.float32)[None, :, None]
-            k = np.clip((x * 0.6 + y * 0.9) / 1.5, 0, 1)
-            return a * (1 - k) + b * k
+        if st == "terminal":
+            img = np.array([4, 12, 8], dtype=np.float32) * (1 - y) + np.array([1, 4, 2], dtype=np.float32) * y
+            return np.broadcast_to(img, (H, W, 3)).copy()
         if st == "sinema":
             img = np.array([22, 17, 14], dtype=np.float32) * (1 - y) + np.array([6, 5, 5], dtype=np.float32) * y
             return np.broadcast_to(img, (H, W, 3)).copy()
@@ -406,57 +387,55 @@ class TechRenderer:
         d.rounded_rectangle([m, y, W - m, y + 8], 4, fill=color + (45,))
         d.rounded_rectangle([m, y, m + max((W - 2 * m) * prog, 8), y + 8], 4, fill=accent + (255,))
 
-    def _paper_decor(self, d: ImageDraw.ImageDraw, t: float, seg: Segment, local: float) -> None:
-        num = f"{seg.index + 1:02d}"
-        d.text((W - 60 - self.big_num.getlength(num), 1280), num, font=self.big_num, fill=INK + (18,))
-        for i, (x, y, r, kind, sp) in enumerate(self.paper_shapes):
-            col = self.pal[i % len(self.pal)] + (90,)
-            a = math.radians(t * sp)
-            yy = y + 18 * math.sin(t * 0.8 + i)
-            if kind == 0:
-                d.ellipse([x - r, yy - r, x + r, yy + r], outline=col, width=8)
-            else:
-                n = 3 if kind == 1 else 4
-                pts = [(x + r * math.cos(a + 2 * math.pi * j / n), yy + r * math.sin(a + 2 * math.pi * j / n))
-                       for j in range(n)]
-                d.polygon(pts, outline=col, width=8)
+    def _aurora(self, base: np.ndarray, t: float) -> np.ndarray:
+        """Flowing aurora bands, drawn at quarter size for speed."""
+        h, w = H // 4, W // 4
+        x = np.linspace(0, 1, w, dtype=np.float32)[None, :]
+        y = np.linspace(0, 1, h, dtype=np.float32)[:, None]
+        a, b = (np.array(c, dtype=np.float32) for c in self.pal[:2])
+        out = np.zeros((h, w, 3), dtype=np.float32)
+        for i, (col, ph, yc) in enumerate(((a, 0.0, 0.28), (b, 2.1, 0.42), (a * 0.5 + b * 0.5, 4.2, 0.18))):
+            curve = yc + 0.06 * np.sin(x * 6.0 + t * 0.6 + ph) + 0.03 * np.sin(x * 13 - t * 0.9 + ph)
+            band = np.exp(-((y - curve) ** 2) / (0.004 + 0.002 * math.sin(t * 0.5 + i)))
+            band *= 0.55 + 0.45 * np.sin(x * 9 + t * 1.1 + ph * 2) ** 2
+            out += band[..., None] * col * 0.75
+        big = np.repeat(np.repeat(out, 4, axis=0), 4, axis=1)
+        return base + big
 
-    def _plan_decor(self, d: ImageDraw.ImageDraw, t: float, accent, cy: int, k: float) -> None:
-        cx = W // 2
-        white = (255, 255, 255)
-        r = 290 * k
-        d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=white + (170,), width=3)
-        r2 = 200 * k
-        d.ellipse([cx - r2, cy - r2, cx + r2, cy + r2], outline=white + (90,), width=2)
-        d.line([(cx - r - 60, cy), (cx + r + 60, cy)], fill=white + (120,), width=2)
-        d.line([(cx, cy - r - 60), (cx, cy + r + 60)], fill=white + (120,), width=2)
-        for i in range(72):
-            ang = math.radians(i * 5 + t * 8)
-            r1, r3 = r, r + (26 if i % 6 == 0 else 12)
-            d.line([(cx + r1 * math.cos(ang), cy + r1 * math.sin(ang)),
-                    (cx + r3 * math.cos(ang), cy + r3 * math.sin(ang))], fill=white + (150,), width=2)
-        a0 = (t * 40) % 360
-        d.arc([cx - r, cy - r, cx + r, cy + r], a0, a0 + 70, fill=accent + (255,), width=8)
-        # dimension line at the top with arrows
-        y = 210
-        d.line([(80, y), (W - 80, y)], fill=white + (150,), width=2)
-        for x, s in ((80, 1), (W - 80, -1)):
-            d.polygon([(x, y), (x + 22 * s, y - 10), (x + 22 * s, y + 10)], fill=white + (150,))
-        lab = f"Ø {int(1080 + 40 * math.sin(t))} mm"
-        lw = self.mono.getlength(lab)
-        d.rectangle([W / 2 - lw / 2 - 14, y - 22, W / 2 + lw / 2 + 14, y + 22], fill=(10, 40, 90, 255))
-        d.text((W / 2 - lw / 2, y - 16), lab, font=self.mono, fill=white + (220,))
-        d.text((70, H - 400), f"ÇİZİM NO. {self.tl.seed:03d}   ÖLÇEK 1:1", font=self.mono, fill=white + (130,))
+    def _glass(self, d: ImageDraw.ImageDraw, cy: int, hh: int) -> None:
+        d.rounded_rectangle([64, cy - hh, W - 64, cy + hh], 44, fill=(255, 255, 255, 26),
+                            outline=(255, 255, 255, 80), width=2)
 
-    def _pop_decor(self, d: ImageDraw.ImageDraw, t: float, cy: int, k: float) -> None:
-        for x, y, r, sp, ph in self.pop_shapes:
-            yy = (y - t * sp * 70) % (H + 400) - 200
-            d.ellipse([x - r, yy - r, x + r, yy + r], fill=(255, 255, 255, 34))
-        cx = W // 2
-        for i in range(3):
-            rr = ((t * 160 + i * 120) % 360) * k
-            a = int(170 * (1 - rr / (360 * k)))
-            d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], outline=(255, 255, 255, a), width=10)
+    def _stars(self, d: ImageDraw.ImageDraw, t: float, warp: float) -> None:
+        cx, cy = W / 2, H * 0.42
+        for sx, sy, z0 in self.stars:
+            z = (z0 - t * 0.12) % 1 + 0.02
+            px, py = cx + sx / z * 260, cy + sy / z * 260
+            if not (-50 < px < W + 50 and -50 < py < H + 50):
+                continue
+            b = int(min(255, 110 + 180 * (1 - z)))
+            size = max(2, 6 * (1 - z))
+            tail = 1 + warp * 6
+            z2 = z + 0.01 * tail
+            qx, qy = cx + sx / z2 * 260, cy + sy / z2 * 260
+            d.line([(qx, qy), (px, py)], fill=(220, 230, 255, b), width=int(size))
+
+    def _terminal_decor(self, d: ImageDraw.ImageDraw, t: float, accent) -> None:
+        lh = 46
+        off = (t * 40) % lh
+        for i in range(H // lh + 2):
+            line = self.code[(i + int(t * 40 // lh)) % len(self.code)]
+            y = i * lh - off
+            d.text((40, y), line, font=self.term_font, fill=accent + (16,))
+            d.text((W - 40 - self.term_font.getlength(line[::-1]), y), line[::-1], font=self.term_font,
+                   fill=accent + (10,))
+        # window bar
+        d.rounded_rectangle([40, 200, W - 40, 262], 14, fill=(10, 24, 16, 235), outline=accent + (140,), width=2)
+        for i, c in enumerate(((255, 95, 86), (255, 189, 46), (39, 201, 63))):
+            d.ellipse([66 + i * 40, 218, 92 + i * 40, 244], fill=c + (255,))
+        d.text((210, 212), "teknolojai@lab:~$ ./video.sh", font=self.term_font, fill=accent + (230,))
+        if int(t * 2) % 2 == 0:
+            d.rectangle([W - 110, 214, W - 86, 250], fill=accent + (230,))
 
     def _cinema_decor(self, d: ImageDraw.ImageDraw, t: float, seg: Segment, local: float, accent) -> None:
         lab = f"BÖLÜM {seg.index + 1}"
@@ -484,17 +463,16 @@ class TechRenderer:
             size -= 20
             f = ImageFont.truetype(font_path("Black"), size)
         st = self.style
-        color = {"kagit": seg.accent, "sinema": CREAM}.get(st, (255, 255, 255))
+        color = CREAM if st == "sinema" else (255, 255, 255)
         lw = f.getlength(txt)
         asc, desc = f.getmetrics()
         layer = Image.new("RGBA", (W, asc + desc + 80), (0, 0, 0, 0))
         d = ImageDraw.Draw(layer)
-        if st == "neon":
+        if st in ("neon", "uzay", "terminal", "aurora"):
             g = Image.new("RGBA", layer.size, (0, 0, 0, 0))
             ImageDraw.Draw(g).text(((W - lw) / 2, 40), txt, font=f, fill=seg.accent + (255,))
             layer.alpha_composite(g.filter(ImageFilter.GaussianBlur(18)))
-        kw = {"stroke_width": 12, "stroke_fill": (0, 0, 0, 255)} if st == "pop" else {}
-        d.text(((W - lw) / 2, 40), txt, font=f, fill=color + (255,), **kw)
+        d.text(((W - lw) / 2, 40), txt, font=f, fill=color + (255,))
         sc = 0.85 + 0.15 * ease_out(local / 0.4)
         if sc < 1:
             layer = layer.resize((int(layer.width * sc), int(layer.height * sc)), Image.BILINEAR)
@@ -512,13 +490,8 @@ class TechRenderer:
             x0 = 60 if i == 0 else W - 60 - bw
             off = (1 - p) * (-500 if i == 0 else 500)
             box = [x0 + off, cy - bh / 2, x0 + off + bw, cy + bh / 2]
-            if st in ("kagit", "pop"):
-                d.rounded_rectangle(box, 36, fill=col + (255,), outline=(0, 0, 0, 255) if st == "pop" else None,
-                                    width=8 if st == "pop" else 0)
-                tc = (255, 255, 255)
-            else:
-                d.rounded_rectangle(box, 30, fill=(0, 0, 0, 110), outline=col + (255,), width=6)
-                tc = (255, 255, 255) if st != "sinema" else CREAM
+            d.rounded_rectangle(box, 30, fill=(0, 0, 0, 120), outline=col + (255,), width=6)
+            tc = (255, 255, 255) if st != "sinema" else CREAM
             f = self.cmp_font
             size = 76
             while f.getlength(txt) > bw - 50 and size > 36:
@@ -527,8 +500,7 @@ class TechRenderer:
             tw = f.getlength(txt)
             d.text((box[0] + (bw - tw) / 2, cy - size * 0.62), txt, font=f, fill=tc + (255,))
         r = 74 * p
-        vs_fill = INK if st == "kagit" else (0, 0, 0) if st == "pop" else (255, 255, 255)
-        vs_txt = (255, 255, 255) if st in ("kagit", "pop") else (10, 10, 20)
+        vs_fill, vs_txt = (255, 255, 255), (10, 10, 20)
         d.ellipse([W / 2 - r, cy - r, W / 2 + r, cy + r], fill=vs_fill + (255,))
         if p > 0.6:
             vw = self.small.getlength("VS")
@@ -570,6 +542,8 @@ class TechRenderer:
                               dtype=np.float32)
         else:
             base = self.bgs[seg.index]
+            if st == "aurora":
+                base = self._aurora(base, t)
             if st == "sinema":   # warm light leak drifting across the frame
                 base = base.copy()
                 lx = int((0.5 + 0.45 * math.sin(t * 0.35)) * W)
@@ -590,16 +564,26 @@ class TechRenderer:
             if not in_cta and not center:
                 self._rings(d, t, accent, cy=cy, k=k)
             self._hud(d, t, seg, accent)
-        elif st == "kagit":
-            self._paper_decor(d, t, seg, local)
-            self._top_bar(d, t, seg, INK, accent)
-        elif st == "plan":
-            if not in_cta and not center:
-                self._plan_decor(d, t, accent, cy, k)
+        elif st == "aurora":
+            if not in_cta:
+                if in_hook:
+                    self._glass(d, 800, 400)
+                elif center:
+                    self._glass(d, 1080, 180)
+                else:
+                    self._glass(d, 1050, 230)
             self._top_bar(d, t, seg, (255, 255, 255), accent)
-        elif st == "pop":
-            self._pop_decor(d, t, cy, k if not center else 0.6)
-            self._top_bar(d, t, seg, (255, 255, 255), (255, 255, 255))
+        elif st == "uzay":
+            warp = max([0.0] + [1 - abs(t - b) / 0.35 for b in tl.beats if abs(t - b) < 0.35] +
+                       [1 - t / 0.6 if t < 0.6 else 0.0])
+            self._stars(d, t, warp)
+            self._top_bar(d, t, seg, (255, 255, 255), accent)
+        elif st == "terminal":
+            self._terminal_decor(d, t, accent)
+            m = 60
+            prog = t / tl.duration
+            d.rectangle([m, 290, W - m, 296], fill=accent + (50,))
+            d.rectangle([m, 290, m + (W - 2 * m) * prog, 296], fill=accent + (255,))
         elif st == "sinema":
             if not in_hook and not in_cta and not center:
                 self._cinema_decor(d, t, seg, local, accent)
@@ -630,6 +614,8 @@ class TechRenderer:
             self._paste_words(frame, self.sprites[seg.index], local, seg.end - t)
 
         arr = np.asarray(frame.convert("RGB"), dtype=np.float32)
+        if self.scan is None and st == "terminal":
+            self.scan = _scanlines()
         if self.scan is not None:
             arr = arr * self.scan
         if st == "sinema":
@@ -650,19 +636,10 @@ class TechRenderer:
                 if st == "neon":
                     flash = max(flash, 0.55 * (1 - dt / 0.2))
                     arr = self._glitch(arr, dt)
-                elif st == "kagit":                               # colour block wipe
-                    x = int(W * (1 - dt / 0.2))
-                    arr[:, :x] = arr[:, :x] * 0.0 + np.array(accent, dtype=np.float32)
-                elif st == "plan":
-                    flash = max(flash, 0.35 * (1 - dt / 0.2))
-                elif st == "pop":                                 # zoom punch
-                    s = 1 + 0.08 * (1 - dt / 0.2)
-                    img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
-                    cw, ch = W / s, H / s
-                    img = img.resize((W, H), Image.BILINEAR,
-                                     box=((W - cw) / 2, (H - ch) / 2, (W + cw) / 2, (H + ch) / 2))
-                    arr = np.asarray(img, dtype=np.float32)
-                    flash = max(flash, 0.3 * (1 - dt / 0.2))
+                elif st == "terminal":
+                    arr = self._glitch(arr, dt)
+                else:                                             # aurora / uzay: soft bloom
+                    flash = max(flash, 0.4 * (1 - dt / 0.2))
         if flash > 0:
             arr = arr * (1 - flash) + 255 * flash
         return np.clip(arr, 0, 255).astype(np.uint8)
