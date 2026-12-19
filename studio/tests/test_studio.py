@@ -1009,18 +1009,30 @@ class ReviewFixesTests(unittest.TestCase):
             for vid in ("20261219-a", "20261219-b"):
                 led.add_video(vid, "tech", vid, vid, sc("Wi-Fi 7 modeminizi çöpe mi atacak? 🤯🚀" + vid[-1]))
                 led.update_video(vid, status="qc_passed", public_url=f"https://h/r/{vid}.mp4")
-            calls = []
+            texts = {}
 
             def pub(s_, path, name, ct=""):
-                calls.append(name)
                 if name.startswith("20261219-a"):
                     raise OSError("disk full")
+                texts[name] = path.read_text()
                 return name
 
             with mock.patch.object(storage, "publish_file", side_effect=pub):
                 out = storage.stock_videos(s, led)
-        self.assertEqual(out["stocked"], ["20261219-b"])
-        self.assertIn("12:00", calls and _share_of(led, "20261219-b"))
+            self.assertEqual(out["stocked"], ["20261219-b"])
+            self.assertIn("Önerilen yayın saati: 12:00", texts["20261219-b-paylasim.txt"])
+            self.assertEqual(_share_of(led, "20261219-b"), "12:00")
+
+    def test_stocked_video_without_saved_time_keeps_its_slot(self):
+        from studio import storage
+        with tempfile.TemporaryDirectory() as d:
+            s = _settings(data_dir=Path(d), engine="tech", publisher="none")
+            led = Ledger(s.db_path)
+            for vid in ("20261219-a", "20261219-b"):
+                led.add_video(vid, "tech", vid, vid, EXAMPLE)
+                led.update_video(vid, status="stocked")
+            self.assertEqual(storage.suggested_time(s, led, "20261219-a"), "12:00")
+            self.assertEqual(storage.suggested_time(s, led, "20261219-b"), "16:00")
 
     def test_daily_list_keeps_the_time_written_in_the_share_file(self):
         from unittest import mock

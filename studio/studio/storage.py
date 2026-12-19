@@ -137,8 +137,10 @@ def suggested_time(s: Settings, ledger, video_id: str) -> str:
         saved = json.loads(v["script_json"] or "{}").get("stock_time")
         if saved:
             return saved
-    used = sum(1 for o in ledger.videos_created_on(video_id[:8]) if o["status"] == "stocked")
-    return SUGGESTED_TIMES[min(used, len(SUGGESTED_TIMES) - 1)]
+    stocked = [o["id"] for o in ledger.videos_created_on(video_id[:8]) if o["status"] == "stocked"]
+    # A stocked video without a saved time keeps its own position; a new one takes the next slot.
+    i = stocked.index(video_id) if video_id in stocked else len(stocked)
+    return SUGGESTED_TIMES[min(i, len(SUGGESTED_TIMES) - 1)]
 
 
 def _share_text(script: dict, when: str = "") -> str:
