@@ -125,6 +125,13 @@ def main(argv: list[str]) -> int:
     elif cmd == "daily":
         from .scheduler import run_daily
         print(json.dumps(run_daily(s, ledger), ensure_ascii=False, indent=2))
+    elif cmd == "extra":   # manual batch: N more videos today, even if today's quota is done
+        from .scheduler import run_daily
+        n = int(args[0]) if args else 5
+        if not 1 <= n <= 5:
+            print("extra: 1-5 videos")
+            return 2
+        print(json.dumps(run_daily(s, ledger, extra=n), ensure_ascii=False, indent=2))
     elif cmd == "backup":
         print(ledger.backup(s.data_dir / "backups"))
     elif cmd == "archive":

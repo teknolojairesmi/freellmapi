@@ -29,7 +29,9 @@ Başlık, açıklama ve hashtag kuralları (profesyonel içerik üreticisi kalit
   Konuya uyan 1-2 dikkat çekici emoji kullan (örnek: 🔥 😱 🤯 👀 🚀 ⚡ 💡 🧠 📱 🤖).
 - "Test", "Deneme", "Video 1", "Başlık", "Örnek" gibi anlamsız veya geçici başlıklar ASLA kullanma.
 - Başlık, abartılı ama YALAN olmayan bir merak boşluğu açsın; videoda karşılığı olmayan iddia yazma.
-- YouTube açıklaması 2-3 cümle: konuyu özetlesin, izleyiciyi yoruma davet etsin, uygun yerde 1 emoji içersin.
+- YouTube açıklaması 4-6 cümle (en az 250, en fazla 700 karakter): konuyu ve videodaki ana bilgiyi özetlesin,
+  neden önemli olduğunu ya da izleyicinin bunu nasıl kullanabileceğini anlatsın, izleyiciyi takip etmeye ve
+  yoruma davet etsin, uygun yerlerde 1-2 emoji içersin. Instagram ve TikTok açıklamaları da 3-4 cümle olsun.
 - Hashtagler konuya ÖZEL olsun: konunun kendisi (ürün, teknoloji, kavram) ve hedef kitle için seç.
   Her platformda en az 2 hashtag yalnızca bu konuya ait olsun (örnek: #wifi7, #kuantumbilgisayar).
   Genel etiketler (#shorts, #teknoloji) bunların YERİNE değil YANINA eklenir.

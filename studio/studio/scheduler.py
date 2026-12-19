@@ -40,7 +40,7 @@ def blocked_reason(settings: Settings, engine: str) -> str | None:
     return None
 
 
-def run_engine(settings: Settings, ledger: Ledger, engine: str) -> dict:
+def run_engine(settings: Settings, ledger: Ledger, engine: str, extra: int | None = None) -> dict:
     day = datetime.now(ZoneInfo(settings.timezone)).strftime("%Y%m%d")
     out: dict = {"engine": engine, "label": ENGINE_LABEL[engine], "produced": [], "skipped": []}
     reason = blocked_reason(settings, engine)
@@ -49,7 +49,8 @@ def run_engine(settings: Settings, ledger: Ledger, engine: str) -> dict:
         ledger.log("info", f"{engine} skipped: {reason}")
         return out
     have = sum(1 for v in ledger.videos_created_on(day) if v["engine"] == engine)
-    for i in range(max(QUOTA[engine] - have, 0)):
+    count = extra if extra is not None else max(QUOTA[engine] - have, 0)
+    for i in range(count):
         try:
             script = generate(settings, engine, ledger.recent_topics(engine),
                               trends.notes(settings, ledger, engine), ledger=ledger,
@@ -78,13 +79,14 @@ def run_engine(settings: Settings, ledger: Ledger, engine: str) -> dict:
     return out
 
 
-def run_daily(settings: Settings, ledger: Ledger) -> dict:
+def run_daily(settings: Settings, ledger: Ledger, extra: int | None = None) -> dict:
+    """Produce today's quota; with extra=N, produce N more videos on top (manual batch)."""
     day = datetime.now(ZoneInfo(settings.timezone)).strftime("%Y%m%d")
     engines = [settings.engine] if settings.engine else [e for e, q in QUOTA.items() if q]
     summary: dict = {"day": day, "engines": [], "published": []}
     for engine in engines:
         try:
-            summary["engines"].append(run_engine(settings, ledger, engine))
+            summary["engines"].append(run_engine(settings, ledger, engine, extra))
         except Exception as exc:  # noqa: BLE001 - isolate engines from each other
             ledger.log("error", f"{engine} run failed: {exc}")
             summary["engines"].append({"engine": engine, "error": str(exc)})
