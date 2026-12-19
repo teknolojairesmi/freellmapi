@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 42309,
+  "chars": 44099,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -144,6 +144,12 @@
     "at": "2026-12-19T10:56:39+00:00",
     "chars": 2364,
     "source": "tech:20261219-tech-04-wi-fi-7-ve-ethernet-kablosu-kars",
+    "run": "50477815951"
+   },
+   {
+    "at": "2026-12-19T11:00:11+00:00",
+    "chars": 1790,
+    "source": "tech:20261219-tech-05-telefonda-programsiz-reklam-enge",
     "run": "50477815951"
    }
   ]
