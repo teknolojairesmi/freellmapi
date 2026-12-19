@@ -1063,7 +1063,7 @@ class VisualStyleTests(unittest.TestCase):
         self.assertEqual(len({style_for("20261219", i) for i in range(5)}), 5)
         self.assertNotEqual([style_for("20261219", i) for i in range(5)],
                             [style_for("20261220", i) for i in range(5)])
-        self.assertTrue(set(STYLES) >= {"neon", "kagit", "plan", "pop", "sinema"})
+        self.assertTrue(set(STYLES) >= {"neon", "aurora", "uzay", "terminal", "sinema"})
 
     def test_every_style_renders_stat_and_compare_frames(self):
         from studio.render_tech import STYLES, H, W, Segment, TechRenderer, Timeline
