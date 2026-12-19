@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 39945,
+  "chars": 42309,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -138,6 +138,12 @@
     "at": "2026-12-19T10:52:44+00:00",
     "chars": 1706,
     "source": "tech:20261219-tech-03-arka-plandaki-uygulamalari-kapat",
+    "run": "50477815951"
+   },
+   {
+    "at": "2026-12-19T10:56:39+00:00",
+    "chars": 2364,
+    "source": "tech:20261219-tech-04-wi-fi-7-ve-ethernet-kablosu-kars",
     "run": "50477815951"
    }
   ]
