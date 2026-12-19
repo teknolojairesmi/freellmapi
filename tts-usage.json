@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 53645,
+  "chars": 55523,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -181,6 +181,12 @@
     "chars": 2121,
     "source": "tech:20261219-tech-10-google-chrome-bellek-tasarrufu-i",
     "run": "50525034605"
+   },
+   {
+    "at": "2026-12-19T19:38:33+00:00",
+    "chars": 1878,
+    "source": "tech:20261219-tech-01-zipline-ruanda-da-kan-tasiyan-dr",
+    "run": "50530837952"
    }
   ]
  }
