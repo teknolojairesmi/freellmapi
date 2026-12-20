@@ -1,99 +1,101 @@
-"""'Tam anında durdur' oyunu, seviye 4: yarışçı ahtapot denizin dibinde sağa sola yüzer, izleyici
-kafasının bitiş çizgisine tam değdiği kareyi yakalamaya çalışır. Komik ödül yalnızca o tek karede görünür."""
+"""'Tam anında durdur' oyunu, seviye 4: asansördeki ahtapot. Ahtapot ekranı soldan sağa hızla geçer,
+sonra yine baştan gelir. Tam ortadaki çizgide durdurulursa 8 koluyla 8 düğmeye birden basar:
+"Her katta duracağız!" Komik ödül yalnızca o tek karede görünür."""
 import math, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
-from pause_game import W, H, HIT, N0, CX, title, center, YEL, GRN, WHITE, f_sub, f_small
+from pause_game import W, H, HIT, N0, CX, F, title, center, YEL, GRN, WHITE, f_sub, f_small
 from common_reward import chip, stamp, footer, render
 
-LEVEL, A = 4, 330
-SAND = 1380                       # top of the sea floor
-SWIM_Y = 1060                     # centre line of the octopus head
-rng = np.random.default_rng(4)
-yy = np.linspace(0, 1, H)[:, None, None]
-BG = np.array([40, 170, 230]) * (1 - yy) + np.array([8, 40, 110]) * yy * np.ones((H, W, 3))
-BG = BG * np.ones((H, W, 3))
-BG[SAND:] = np.array([235, 205, 140])
-BG[SAND:SAND + 14] = np.array([210, 180, 115])
-for x in range(0, W, 60):                         # light rays from the surface
-    BG[:900, x:x + 6] += np.linspace(28, 0, 900)[:, None, None] * ((x // 60) % 3 == 0)
-BG += rng.normal(0, 4, BG.shape)
-FISH = [(rng.uniform(0, W), rng.uniform(560, 760), rng.uniform(22, 34), rng.choice([-1, 1]),
-         [(255, 140, 40), (255, 220, 60), (255, 90, 140), (120, 230, 255)][i % 4]) for i in range(34)]
-WEED = [(rng.uniform(0, W), rng.uniform(140, 260), rng.uniform(0, 6)) for _ in range(14)]
-BUBBLES = [(rng.uniform(0, W), rng.uniform(0, H), rng.uniform(6, 16), rng.uniform(2, 5)) for _ in range(40)]
-confetti = [(rng.uniform(0, W), rng.uniform(420, 1440), rng.uniform(12, 24),
-             [YEL, GRN, (120, 160, 255), (255, 90, 200), WHITE][i % 5]) for i in range(120)]
+LEVEL = 4
+FLOOR = 1500                      # where the elevator floor starts
+HEAD_Y = 1230                     # centre of the octopus head
+PANEL = (CX - 150, 560, CX + 150, 1020)
+BTN = [(CX - 70 + 140 * (i % 2), 630 + 105 * (i // 2)) for i in range(8)]   # 8 floor buttons
 BODY, BODY_D, SPOT = (235, 90, 150), (140, 30, 80), (255, 160, 200)
+f_btn = F("Black", 44)
+f_disp = F("Black", 50)
 
-def finish_line(d):
-    s = 30
-    for row in range((SAND + 60 - 440) // s):     # checkered buoy rope from the surface to the floor
-        for col in range(2):
-            c = WHITE if (row + col) % 2 == 0 else (20, 20, 20)
-            d.rectangle([CX - s + col * s, 520 + row * s, CX + col * s, 520 + (row + 1) * s], fill=c)
-    d.rounded_rectangle([CX - 230, 440, CX + 230, 520], 20, fill=(220, 30, 50))
-    center(d, 452, "BİTİŞ", f_sub, WHITE)
+rng = np.random.default_rng(4)
+xx = np.linspace(0, 1, W)[None, :, None]
+BG = np.ones((H, W, 3)) * (np.array([150, 158, 170]) + 30 * np.sin(xx * 40) * 0.15 + 22 * (1 - abs(xx - 0.5) * 2))
+BG[FLOOR:] = np.array([70, 60, 56])
+for y in range(FLOOR, H, 70):
+    BG[y:y + 4] = np.array([50, 42, 40])
+for x in (180, W - 180):                          # wall panel seams
+    BG[:FLOOR, x:x + 6] = np.array([110, 116, 128])
+BG += rng.normal(0, 3, BG.shape)
+confetti = [(rng.uniform(0, W), rng.uniform(560, 1440), rng.uniform(12, 24),
+             [YEL, GRN, (120, 160, 255), (255, 90, 200), WHITE][i % 5]) for i in range(120)]
 
-def scenery(d, n):
-    for x, h, ph in WEED:
-        pts = [(x + 18 * math.sin(n * 0.12 + ph + k * 0.6), SAND + 20 - k * h / 8) for k in range(9)]
-        d.line(pts, fill=(40, 150, 70), width=14, joint="curve")
-    for x, y, r, sp in BUBBLES:
-        by = (y - n * sp) % H
-        d.ellipse([x - r, by - r, x + r, by + r], outline=(220, 245, 255, 170), width=3)
-    for x, y, s, dirn, col in FISH:                # the cheering crowd
-        fx = (x + dirn * n * 1.5) % W
-        d.ellipse([fx - s, y - s * 0.6, fx + s, y + s * 0.6], fill=col)
-        tx = fx - dirn * s
-        d.polygon([(tx, y), (tx - dirn * s * 0.7, y - s * 0.5), (tx - dirn * s * 0.7, y + s * 0.5)], fill=col)
-        d.ellipse([fx + dirn * s * 0.45 - 4, y - 8, fx + dirn * s * 0.45 + 4, y], fill=(20, 20, 20))
+def elevator(d, ok):
+    # floor display
+    d.rounded_rectangle([CX - 250, 440, CX + 250, 530], 18, fill=(20, 20, 24), outline=(80, 80, 90), width=6)
+    center(d, 455, "1 2 3 4 5 6 7 8" if ok else "▲  KAT 0", f_disp, (255, 80, 60) if ok else (255, 150, 40))
+    # button panel
+    d.rounded_rectangle(PANEL, 26, fill=(205, 210, 218), outline=(90, 95, 105), width=6)
+    for i, (bx, by) in enumerate(BTN):
+        r = 40
+        lit = ok
+        if lit:
+            d.ellipse([bx - r - 14, by - r - 14, bx + r + 14, by + r + 14], fill=(255, 220, 80, 150))
+        d.ellipse([bx - r, by - r, bx + r, by + r], fill=(255, 200, 40) if lit else (235, 238, 242),
+                  outline=(70, 70, 80), width=5)
+        t = str(i + 1)
+        d.text((bx - f_btn.getlength(t) / 2, by - 28), t, font=f_btn, fill=(40, 30, 10) if lit else (60, 60, 70))
+    # target line on the floor, right under the panel
+    if not ok:
+        for y in range(1060, FLOOR + 160, 40):
+            d.rectangle([CX - 6, y, CX + 6, y + 22], fill=YEL)
 
-def octopus(d, nose, n, ok):
-    Y = SWIM_Y + (0 if ok else 14 * math.sin(n * 0.5))
-    hx = nose - 170                                # head centre; nose = right edge of head
-    # 8 arms: trail behind while swimming, spread out like a star in the winning frame
+def arm(d, pts):
+    m = len(pts) - 1
+    for k in range(m):
+        w = int(40 - 26 * k / m)
+        d.line([pts[k], pts[k + 1]], fill=BODY_D, width=w + 8)
+    for k in range(m):
+        w = int(40 - 26 * k / m)
+        d.line([pts[k], pts[k + 1]], fill=BODY, width=w)
+        d.ellipse([pts[k][0] - w / 2, pts[k][1] - w / 2, pts[k][0] + w / 2, pts[k][1] + w / 2], fill=BODY)
+    for k in range(2, m, 2):                       # suckers
+        sx, sy = pts[k]
+        r = 8 - k * 0.35
+        d.ellipse([sx - r, sy + 6 - r, sx + r, sy + 6 + r], fill=SPOT, outline=BODY_D, width=2)
+
+def octopus(d, hx, n, ok):
+    Y = HEAD_Y + (0 if ok else 10 * math.sin(n * 0.9))
     for i in range(8):
         pts = []
-        for k in range(14):
-            t = k / 13
-            if ok:
-                ang = math.radians(200 + i * 20)   # fan of arms raised in celebration
-                r = 120 + 300 * t
-                pts.append((hx + r * math.cos(ang) * 1.15, Y + 80 + r * math.sin(ang) * 0.9))
-            else:
-                base = -110 + i * 30
-                pts.append((hx - 60 - 380 * t, Y + 90 + base * 0.45 + 30 * t * (i - 3.5)
-                            + 34 * t * math.sin(n * 0.45 + i * 0.8 + t * 5)))
-        for k in range(len(pts) - 1):
-            w = int(40 - 28 * k / 13)
-            d.line([pts[k], pts[k + 1]], fill=BODY_D, width=w + 8)
-        for k in range(len(pts) - 1):
-            w = int(40 - 28 * k / 13)
-            d.line([pts[k], pts[k + 1]], fill=BODY, width=w)
-            d.ellipse([pts[k][0] - w / 2, pts[k][1] - w / 2, pts[k][0] + w / 2, pts[k][1] + w / 2], fill=BODY)
-        for k in range(2, 12, 2):                  # suckers
-            sx, sy = pts[k]
-            r = 8 - k * 0.4
-            d.ellipse([sx - r, sy + 6 - r, sx + r, sy + 6 + r], fill=SPOT, outline=BODY_D, width=2)
-    d.ellipse([hx - 170, Y - 170, hx + 170, Y + 140], fill=BODY, outline=BODY_D, width=7)     # head
-    for sx, sy, r in ((-90, -80, 22), (-30, -120, 16), (40, -90, 26), (-110, 10, 14)):
+        for k in range(15):
+            t = k / 14
+            if ok:   # every arm climbs up the side of the panel and presses its own button
+                bx, by = BTN[i]
+                side, row = (-1 if i % 2 == 0 else 1), i // 2
+                sx, sy = hx + side * (150 - row * 30), Y + 40
+                ex, ey = bx + side * 34, by + 8
+                c1 = (sx + side * (70 + 40 * row), sy - 160)
+                c2 = (ex + side * (170 + 25 * (3 - row)), ey + 30)
+                pts.append(((1 - t) ** 3 * sx + 3 * (1 - t) ** 2 * t * c1[0] + 3 * (1 - t) * t * t * c2[0] + t ** 3 * ex,
+                            (1 - t) ** 3 * sy + 3 * (1 - t) ** 2 * t * c1[1] + 3 * (1 - t) * t * t * c2[1] + t ** 3 * ey))
+            else:    # arms stream behind while it zooms right
+                pts.append((hx - 80 - 420 * t, Y + 70 + (i - 3.5) * 18 * (1 + t)
+                            + 30 * t * math.sin(n * 0.8 + i * 0.8 + t * 5)))
+        arm(d, pts)
+    d.ellipse([hx - 170, Y - 170, hx + 170, Y + 140], fill=BODY, outline=BODY_D, width=7)
+    for sx, sy, r in ((-90, -80, 22), (-30, -120, 16), (40, -100, 20), (-120, 10, 14)):
         d.ellipse([hx + sx - r, Y + sy - r, hx + sx + r, Y + sy + r], fill=SPOT)
-    d.rounded_rectangle([hx - 175, Y - 60, hx + 175, Y - 20], 14, fill=(30, 30, 40))          # goggle strap
-    for ex in (hx + 40, hx + 120):                 # swim goggles
-        d.ellipse([ex - 46, Y - 86, ex + 46, Y + 6], fill=(170, 230, 255), outline=(30, 30, 40), width=8)
-        d.ellipse([ex - 18, Y - 58, ex + 14, Y - 26], fill=(20, 20, 20))
-        d.ellipse([ex - 12, Y - 54, ex - 2, Y - 44], fill=WHITE)
-    d.ellipse([hx - 20, Y - 210, hx + 50, Y - 150], fill=WHITE, outline=(20, 20, 20), width=4)  # race number
-    d.text((hx + 15 - f_small.getlength("8") / 2, Y - 204), "8", font=f_small, fill=(20, 20, 20))
+    look = -20 if ok else 18                       # in the win frame it looks up at the buttons
+    for ex in (hx - 60, hx + 60):
+        d.ellipse([ex - 44, Y - 90, ex + 44, Y - 2], fill=WHITE, outline=(30, 30, 40), width=5)
+        d.ellipse([ex - 18 + look * 0.6, Y - 64 + (look if ok else 0), ex + 14 + look * 0.6, Y - 32 + (look if ok else 0)], fill=(20, 20, 20))
     if ok:
-        d.ellipse([hx + 60, Y + 30, hx + 120, Y + 90], fill=(90, 20, 40))                         # "oh!" mouth
+        d.ellipse([hx - 30, Y + 30, hx + 30, Y + 95], fill=(90, 20, 40))           # "oh!" grin
     else:
-        d.arc([hx + 40, Y + 10, hx + 140, Y + 80], 20, 160, fill=BODY_D, width=6)
-        for k in range(4):                         # speed lines
-            y = Y - 120 + k * 70
-            d.line([(hx - 640 - k * 20, y), (hx - 470, y)], fill=(230, 240, 255, 200), width=6)
+        d.arc([hx - 50, Y + 10, hx + 50, Y + 80], 20, 160, fill=BODY_D, width=6)
+        for k in range(5):                         # speed lines
+            y = Y - 140 + k * 70
+            d.line([(hx - 720 - k * 30, y), (hx - 520, y)], fill=(255, 255, 255, 210), width=7)
 
 def frame(n):
     ok = (n - N0) % HIT == 0 and n >= N0
@@ -101,26 +103,29 @@ def frame(n):
     img = Image.fromarray(np.clip(BG + (1 - beat) * 10, 0, 255).astype(np.uint8)).convert("RGBA")
     ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(ov)
-    scenery(d, n)
-    finish_line(d)
     if ok:
         g = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        ImageDraw.Draw(g).ellipse([CX - 560, 600, CX + 560, 1500], fill=(255, 255, 255, 120))
+        ImageDraw.Draw(g).ellipse([CX - 560, 500, CX + 560, 1400], fill=(255, 240, 180, 130))
         ov.alpha_composite(g.filter(ImageFilter.GaussianBlur(110)))
         d = ImageDraw.Draw(ov)
+    elevator(d, ok)
+    if ok:
         for cx, cy, s, col in confetti:
             d.rectangle([cx, cy, cx + s, cy + s * 0.5], fill=col)
     chip(d, LEVEL)
     if ok:
-        title(d, 210, [("8 kolla ", WHITE), ("1. oldu!", YEL)])
-        center(d, 330, "Sekizi de aynı anda çizgide", f_sub, WHITE)
+        title(d, 210, [("Her katta ", WHITE), ("duracağız!", YEL)])
+        center(d, 330, "8 kol, 8 düğme, 1 ahtapot", f_sub, (20, 20, 30))
     else:
         title(d, 210, [("Tam anında ", WHITE), ("DURDUR", YEL)])
-        center(d, 330, "Ahtapotu çizgide durdur", f_sub, WHITE)
-    nose = CX + A * math.sin(2 * math.pi * (n - N0) / (2 * HIT))
-    octopus(d, nose, n, ok)
+        center(d, 330, "Ahtapotu çizgide yakala", f_sub, (20, 20, 30))
+    # one-way pass: from off-screen left to off-screen right, then again from the start;
+    # exactly at the centre line on every perfect frame
+    p = ((n - N0) / HIT + 0.5) % 1.0
+    hx = -420 + (W + 840) * p
+    octopus(d, hx, n, ok)
     if ok:
-        stamp(d, "SEKİZ KOLLU ROKET")
+        stamp(d, "ASANSÖR BOZULDU")
     footer(d, LEVEL)
     img.alpha_composite(ov)
     return np.asarray(img.convert("RGB"))
