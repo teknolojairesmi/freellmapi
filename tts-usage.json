@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 55523,
+  "chars": 57264,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -187,6 +187,12 @@
     "chars": 1878,
     "source": "tech:20261219-tech-01-zipline-ruanda-da-kan-tasiyan-dr",
     "run": "50530837952"
+   },
+   {
+    "at": "2026-12-20T01:26:23+00:00",
+    "chars": 1741,
+    "source": "tech:20261220-tech-01-qr-kod-yirtilsa-bile-neden-okunu",
+    "run": "50564828954"
    }
   ]
  }
