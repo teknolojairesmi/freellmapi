@@ -11,6 +11,7 @@ HEAD_C, HEAD_R = 1080, 270
 TOP = HEAD_C - HEAD_R            # top of the bald head = where the comb's teeth must land
 A = 320
 f_stamp = F("Black", 86)
+f_help = F("Black", 82)   # 92 like the title is wider than the screen for this text
 SKIN, SKIN_D, SHIRT = (245, 196, 150), (215, 160, 115), (60, 120, 220)
 
 rng = np.random.default_rng(5)
@@ -83,11 +84,14 @@ def frame(n):
     center(d, 128, chip, f_chip, YEL)
     dark = WHITE
     if ok:
-        title(d, 210, [("Tarayacak ", dark), ("bir şey", (200, 30, 60))])
-        title(d, 320, [("kalmadı!", (200, 30, 60))])
+        title(d, 210, [("Bu Keltoşta ", dark), ("Saç Yokki", (200, 30, 60))])
+        title(d, 320, [("Tarayalım ", dark), ("Kanka!", (200, 30, 60))])
     else:
         title(d, 210, [("Tam anında ", dark), ("DURDUR", (200, 30, 60))])
         center(d, 330, "Tarağı kafaya tam oturt", f_sub, (40, 25, 30))
+        hx = (W - f_help.getlength("KEL ADAMA YARDIM ET")) / 2
+        d.text((hx + 4, 396), "KEL ADAMA YARDIM ET", font=f_help, fill=(0, 0, 0, 160))
+        d.text((hx, 390), "KEL ADAMA YARDIM ET", font=f_help, fill=(200, 30, 60))
     man(d, ok)
     if not ok:   # dashed target where the comb's teeth must land
         for k in range(0, 380, 26):
@@ -95,11 +99,11 @@ def frame(n):
     x = CX + A * math.sin(2 * math.pi * (n - N0) / (2 * HIT))
     comb(d, x, TOP + 10 if ok else TOP - 70)
     if ok:
-        sw = f_stamp.getlength("BOŞUNA UĞRAŞMA") + 70
+        sw = f_stamp.getlength("YAKALADIN BE!") + 70
         d.rounded_rectangle([CX - sw / 2, 1480, CX + sw / 2, 1620], 26, fill=(200, 20, 40, 240), outline=WHITE, width=8)
-        center(d, 1500, "BOŞUNA UĞRAŞMA", f_stamp, WHITE)
+        center(d, 1500, "YAKALADIN BE!", f_stamp, WHITE)
     center(d, H - 230, "Yakaladıysan yorumlara YAKALADIM yaz!", f_small, WHITE)
-    center(d, H - 170, "Takip et, Seviye 4 geliyor", f_small, YEL)
+    center(d, H - 170, "Seviye 4 İçin, Abone Ol Ve Takip Et!", f_small, YEL)
     img.alpha_composite(ov)
     return np.asarray(img.convert("RGB"))
 
