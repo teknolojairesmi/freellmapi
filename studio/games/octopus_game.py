@@ -6,7 +6,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 from pause_game import W, H, HIT, N0, CX, F, title, center, YEL, GRN, WHITE, f_sub, f_small
-from common_reward import chip, stamp, footer, render
+from common_reward import chip, stamp, render
 
 LEVEL = 4
 FLOOR = 1500                      # where the elevator floor starts
@@ -115,7 +115,7 @@ def frame(n):
     chip(d, LEVEL)
     if ok:
         title(d, 210, [("Her katta ", WHITE), ("duracağız!", YEL)])
-        center(d, 330, "8 kol, 8 düğme, 1 ahtapot", f_sub, (20, 20, 30))
+        center(d, 330, "Yaramaz Ahtapot Asansörü Bozdu!", f_sub, (20, 20, 30))
     else:
         title(d, 210, [("Tam anında ", WHITE), ("DURDUR", YEL)])
         center(d, 330, "Ahtapotu çizgide yakala", f_sub, (20, 20, 30))
@@ -125,8 +125,11 @@ def frame(n):
     hx = -420 + (W + 840) * p
     octopus(d, hx, n, ok)
     if ok:
-        stamp(d, "ASANSÖR BOZULDU")
-    footer(d, LEVEL)
+        stamp(d, "İŞTE YAKALADIN!")
+    for dy, txt, col in ((-230, "Yakaladıysan yorumlara YAKALADIM yaz!", WHITE), (-170, "Seviye 5 İçin, Abone Ol Ve Takip Et!", YEL)):
+        x = (W - f_small.getlength(txt)) / 2
+        d.text((x + 3, H + dy + 3), txt, font=f_small, fill=(0, 0, 0, 170))
+        d.text((x, H + dy), txt, font=f_small, fill=col)
     img.alpha_composite(ov)
     return np.asarray(img.convert("RGB"))
 
