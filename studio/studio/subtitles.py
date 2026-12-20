@@ -37,17 +37,19 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Sub,{font} Black,78,&H00FFFFFF,&H00{accent_bgr},&H00000000,&H96000000,-1,0,0,0,100,100,1,0,1,7,3,2,90,90,420,1
+Style: Sub,{font} Black,96,&H00FFFFFF,&H00{accent_bgr},&H00000000,&H96000000,-1,0,0,0,100,100,1,0,1,8,4,2,70,70,470,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     lines = []
-    for c in chunks:
+    for i, c in enumerate(chunks):
         if c.end - c.start < 0.05:
             continue
         txt = _upper_tr(c.text).replace("\n", " ")
-        anim = r"{\fscx85\fscy85\t(0,90,\fscx100\fscy100)}"
+        # Pop in (overshoot) and alternate white / yellow so every line feels new.
+        colour = r"\c&H00FFFFFF&" if i % 2 == 0 else r"\c&H0000E5FF&"
+        anim = r"{" + colour + r"\fscx60\fscy60\t(0,70,\fscx115\fscy115)\t(70,140,\fscx100\fscy100)}"
         lines.append(f"Dialogue: 0,{_ts_ass(c.start)},{_ts_ass(c.end)},Sub,,0,0,0,,{anim}{txt}")
     path.write_text(header + "\n".join(lines) + "\n", encoding="utf-8")
 

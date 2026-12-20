@@ -104,7 +104,7 @@ class Settings:
     # free tier). Off by default; only the user turns it on (STUDIO_TTS_ENABLED=true).
     tts_enabled: bool = field(default_factory=lambda: _flag("STUDIO_TTS_ENABLED", False))
     google_tts_voice: str = field(default_factory=lambda: _env("GOOGLE_TTS_VOICE", "tr-TR-Wavenet-E"))
-    google_tts_rate: float = field(default_factory=lambda: float(_env("GOOGLE_TTS_SPEAKING_RATE", "1.08")))
+    google_tts_rate: float = field(default_factory=lambda: float(_env("GOOGLE_TTS_SPEAKING_RATE", "1.15")))
     # USD per character after the free tier (WaveNet: 4M free chars/month, then $4 / 1M).
     google_tts_usd_per_char: float = field(default_factory=lambda: float(_env("GOOGLE_TTS_USD_PER_CHAR", "0.000004")))
     google_tts_free_chars_month: int = field(default_factory=lambda: int(_env("GOOGLE_TTS_FREE_CHARS", "4000000")))

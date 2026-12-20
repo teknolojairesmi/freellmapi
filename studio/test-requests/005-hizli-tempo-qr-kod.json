@@ -1,0 +1,38 @@
+{
+  "engine": "tech",
+  "style": "neon",
+  "topic": "QR kod yırtılsa bile neden okunur?",
+  "idea": "QR kodların içine yedek bilgi gömülür; en güçlü ayarda kodun yaklaşık %30'u bozulsa bile okunabilir. Bu yüzden ortasına logo konabiliyor.",
+  "titles": ["QR Kodun %30'unu Sil, Yine Okunuyor! 🤯📱", "QR Kodlardaki Gizli Yedek Sistemi 👀", "Ortasında Logo Olan QR Kod Neden Çalışıyor? 🔥"],
+  "thumbnail_idea": "Yarısı yırtılmış bir QR kod, telefon ekranında yeşil 'OKUNDU' yazısı",
+  "hook": "Bu QR kodun üçte biri yok. Ama hâlâ çalışıyor.",
+  "scenes": [
+    {"onscreen": "ÜÇTE BİRİ YOK", "narration": "Bu QR kodun neredeyse üçte biri *yok*... ama telefon yine okuyor.", "visual_prompt": "torn qr code", "accent": "cyan"},
+    {"onscreen": "NASIL YANİ?", "narration": "Sondaki detay seni gerçekten şaşırtacak.", "visual_prompt": "question mark", "accent": "magenta"},
+    {"onscreen": "GİZLİ YEDEK", "narration": "Çünkü her QR kodun içinde *gizli bir yedek* var.", "visual_prompt": "hidden backup blocks", "accent": "lime"},
+    {"onscreen": "AYNI BİLGİ, TEKRAR", "narration": "Kod, bilginin bir kısmını matematikle tekrar tekrar saklıyor.", "visual_prompt": "math pattern", "accent": "cyan"},
+    {"onscreen": "%30", "narration": "En güçlü ayarda, kodun yaklaşık *yüzde otuzu* bozulsa bile okunabiliyor.", "visual_prompt": "percentage counter", "accent": "amber", "stat": "%30"},
+    {"onscreen": "AMA ASIL İLGİNÇ", "narration": "Ama asıl ilginç olan şu...", "visual_prompt": "spotlight", "accent": "magenta"},
+    {"onscreen": "ORTADAKİ LOGO", "narration": "Ortasına logo konan QR kodlar aslında *bozuk* kodlar.", "visual_prompt": "qr code with logo", "accent": "lime"},
+    {"onscreen": "YEDEK KURTARIYOR", "narration": "Logo bir parçayı kapatıyor, yedek sistem de eksiği tamamlıyor.", "visual_prompt": "repair animation", "accent": "cyan", "compare": ["LOGO: KAPATIR", "YEDEK: TAMAMLAR"]},
+    {"onscreen": "GÖNDER!", "narration": "Bunu bilmesi gereken birine gönder, takip et ve yorumlara yaz!", "visual_prompt": "share icon", "accent": "magenta"}
+  ],
+  "cta": "Bunu bilen biri var mıydı? 👇",
+  "sound_design": "Hızlı tik ritmi, her kesmede whoosh, %30 sahnesinde sayaç sesi.",
+  "captions": {
+    "youtube": {
+      "title": "QR Kodun %30'unu Sil, Yine Okunuyor! 🤯📱",
+      "description": "Her QR kodun içinde, bilginin bir kısmını matematikle tekrar saklayan gizli bir yedek sistemi var. En güçlü ayarda kodun yaklaşık %30'u bozulsa, yırtılsa ya da kirlense bile telefon onu okuyabiliyor. Ortasında logo olan QR kodların çalışmasının sebebi de bu: logo kodun bir parçasını kapatıyor, yedek sistem eksiği tamamlıyor. Bunu bilmesi gereken birine gönder, takip et ve yorumlara yaz! 👇",
+      "tags": ["qr kod", "qr kod nasıl çalışır", "teknoloji bilgileri", "ilginç bilgiler", "hata düzeltme", "reed solomon"],
+      "hashtags": ["#shorts", "#qrkod", "#ilginçbilgiler", "#teknoloji"]
+    },
+    "instagram": {
+      "caption": "QR kodun üçte birini silsen bile telefon yine okuyor 🤯 Çünkü her kodun içinde gizli bir yedek var. Ortasında logo olan kodlar da aslında bu yüzden çalışıyor. Bunu bilmeyen birine gönder! 👇",
+      "hashtags": ["#qrkod", "#ilginçbilgiler", "#teknolojibilgileri", "#bunubiliyormuydun", "#teknoloji"]
+    },
+    "tiktok": {
+      "caption": "QR kodun %30'u yok ama hâlâ çalışıyor 🤯 Sebebi gizli yedek! Bilmeyen birine gönder.",
+      "hashtags": ["#qrkod", "#ilginçbilgiler", "#bunubiliyormuydun", "#teknoloji"]
+    }
+  }
+}

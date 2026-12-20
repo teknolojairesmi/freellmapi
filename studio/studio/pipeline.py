@@ -19,7 +19,7 @@ from .render_tech import ACCENTS, Segment, TechRenderer, Timeline
 from .script import PLATFORMS, render_caption, slugify, topic_key, validate
 
 LEAD_IN = 0.3
-SCENE_TAIL = 0.35
+SCENE_TAIL = 0.15   # fast cuts: high-tempo Shorts
 CTA_LEN = 2.8
 HOOK_LEN = 1.9
 
@@ -136,6 +136,8 @@ def produce_tech(settings: Settings, ledger: Ledger, video_id: str) -> dict:
     for s in segs:
         for k in range(len(s.onscreen.split())):
             audio.place(sfx, audio.tick(1400 + 120 * k), max(s.start, HOOK_LEN) + k * 0.09, 0.35)
+    for c in all_chunks[1:]:   # a soft tick on every caption pop keeps the rhythm
+        audio.place(sfx, audio.tick(2200), c.start, 0.12)
     sfx = audio.duck(sfx, voice, 0.45)  # effects never mask the narration
     mix = voice * 1.0 + bed * 0.55 + sfx * 0.7
     audio.write_wav(out / "voice.wav", voice)
@@ -147,7 +149,8 @@ def produce_tech(settings: Settings, ledger: Ledger, video_id: str) -> dict:
     tl = Timeline(duration=duration, segments=segs, hook=script["hook"], hook_end=HOOK_LEN,
                   cta=script["cta"], cta_start=cta_start, seed=seed % 1000,
                   beats=sorted(set([s.start for s in segs[1:]] + [cta_start])),
-                  style=script.get("style") or "neon")
+                  style=script.get("style") or "neon",
+                  pops=[c.start for c in all_chunks])
     r = TechRenderer(tl)
     r.render(out / "final.mp4", out / "mix.wav", out / "subtitles.ass")
     r.cover(out / "cover.jpg", script["titles"][0])
