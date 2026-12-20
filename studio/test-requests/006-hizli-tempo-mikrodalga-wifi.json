@@ -1,0 +1,39 @@
+{
+  "engine": "tech",
+  "style": "terminal",
+  "topic": "Mikrodalga fırın çalışınca Wi-Fi neden yavaşlar?",
+  "idea": "Mikrodalga fırınlar yaklaşık 2,45 GHz'de çalışır; 2,4 GHz Wi-Fi bandı da tam bu aralıkta. Fırından sızan az miktarda dalga Wi-Fi'yi bozabilir. Çözüm: 5 GHz ağ. Bonus: 2,45 GHz suyun 'özel frekansı' değildir, bu bir efsane.",
+  "titles": ["Mikrodalga Açılınca İnternetin Neden Kesiliyor? 😱📶", "Mikrodalga ile Wi-Fi Aynı Frekansta! 🤯", "Wi-Fi'ni Yavaşlatan Mutfak Cihazı 👀"],
+  "thumbnail_idea": "Mikrodalga fırın ve yanında kırmızı, tek çubuklu Wi-Fi simgesi",
+  "hook": "Mikrodalgayı açtığın an internetin yavaşlıyor. Tesadüf değil.",
+  "scenes": [
+    {"onscreen": "TESADÜF DEĞİL", "narration": "Mikrodalgayı açtığın an internet yavaşlıyorsa... bu *tesadüf değil*.", "visual_prompt": "microwave and wifi icon", "accent": "cyan"},
+    {"onscreen": "SONA KADAR İZLE", "narration": "Sondaki bilgi, bildiğin bir şeyi yıkacak.", "visual_prompt": "warning", "accent": "magenta"},
+    {"onscreen": "AYNI FREKANS", "narration": "Çünkü mikrodalga fırınla Wi-Fi *neredeyse aynı frekansı* kullanıyor.", "visual_prompt": "two waves", "accent": "lime"},
+    {"onscreen": "2,4 GHz", "narration": "Fırın yaklaşık 2,45 gigahertz, Wi-Fi'nin bir bandı da 2,4 gigahertz.", "visual_prompt": "frequency counter", "accent": "amber", "stat": "2,4 GHz"},
+    {"onscreen": "SIZINTI", "narration": "Fırından sızan küçücük bir dalga bile sinyali *karıştırabiliyor*.", "visual_prompt": "signal noise", "accent": "cyan", "compare": ["FIRIN: 2,45 GHz", "WI-FI: 2,4 GHz"]},
+    {"onscreen": "ÇÖZÜM: 5 GHz", "narration": "Çözüm basit: modemde varsa *5 gigahertz* ağa bağlan.", "visual_prompt": "router 5ghz", "accent": "lime"},
+    {"onscreen": "AMA ASIL İLGİNÇ", "narration": "Ama asıl ilginç olan şu...", "visual_prompt": "spotlight", "accent": "magenta"},
+    {"onscreen": "EFSANE!", "narration": "Bu frekans, suyun *özel frekansı* değil. Bu yaygın bir efsane.", "visual_prompt": "myth busted", "accent": "amber"},
+    {"onscreen": "SERBEST BANT", "narration": "Seçilme sebebi, yemeğin içine iyi işlemesi ve bu bandın herkese serbest olması.", "visual_prompt": "open band", "accent": "cyan"},
+    {"onscreen": "GÖNDER!", "narration": "Bunu bilmesi gereken birine gönder, takip et ve yorumlara yaz!", "visual_prompt": "share icon", "accent": "magenta"}
+  ],
+  "cta": "Sende de oluyor mu? Yorumlara yaz 👇",
+  "sound_design": "Hızlı tik ritmi, her kesmede whoosh, frekans sahnesinde parazit sesi.",
+  "captions": {
+    "youtube": {
+      "title": "Mikrodalga Açılınca İnternetin Neden Kesiliyor? 😱📶",
+      "description": "Mikrodalga fırınlar yaklaşık 2,45 GHz frekansında çalışır ve Wi-Fi'nin 2,4 GHz bandı da tam bu aralıktadır. Fırından sızan çok küçük bir dalga bile yakındaki kablosuz sinyali karıştırıp internetini yavaşlatabilir. Modemin destekliyorsa 5 GHz ağa bağlanmak bu sorunu büyük ölçüde çözer. Bir de bonus: 2,45 GHz suyun özel frekansı değildir, bu yaygın bir efsanedir. Bunu bilmesi gereken birine gönder, takip et ve yorumlara yaz! 👇",
+      "tags": ["mikrodalga wifi", "wifi yavaşlıyor", "2.4 ghz 5 ghz farkı", "teknoloji bilgileri", "ilginç bilgiler", "internet hızı"],
+      "hashtags": ["#shorts", "#wifi", "#ilginçbilgiler", "#teknoloji"]
+    },
+    "instagram": {
+      "caption": "Mikrodalgayı açınca internetin yavaşlıyorsa sebebi bu 😱 Fırın ve Wi-Fi neredeyse aynı frekansta çalışıyor. Çözüm: modeminde varsa 5 GHz ağa geç. Bunu bilmeyen birine gönder! 👇",
+      "hashtags": ["#wifi", "#internet", "#ilginçbilgiler", "#teknolojibilgileri", "#bunubiliyormuydun"]
+    },
+    "tiktok": {
+      "caption": "Mikrodalga açılınca internet neden kesiliyor? 📶 Aynı frekans! Çözümü videoda, bilmeyen birine gönder.",
+      "hashtags": ["#wifi", "#ilginçbilgiler", "#bunubiliyormuydun", "#teknoloji"]
+    }
+  }
+}
