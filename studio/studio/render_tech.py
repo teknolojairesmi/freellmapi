@@ -84,6 +84,7 @@ class Timeline:
     seed: int = 7
     beats: list[float] = field(default_factory=list)
     style: str = "neon"
+    pops: list[float] = field(default_factory=list)   # caption starts: small zoom punch on each
 
 
 # Visual styles: each video of the day gets a different look (see style_for).
@@ -624,6 +625,8 @@ class TechRenderer:
             arr[:140] = 0
             arr[H - 140:] = 0
 
+        arr = self._camera(arr, t, seg)
+
         # Transitions: each style has its own cut.
         flash = 0.0
         if t < 0.25:
@@ -643,6 +646,34 @@ class TechRenderer:
         if flash > 0:
             arr = arr * (1 - flash) + 255 * flash
         return np.clip(arr, 0, 255).astype(np.uint8)
+
+    def _camera(self, arr: np.ndarray, t: float, seg: Segment) -> np.ndarray:
+        """High-tempo camera: slow push-in per scene, punch on every caption, shake on cuts."""
+        p = min((t - seg.start) / max(seg.end - seg.start, 0.1), 1.0)
+        z = 1.0 + 0.05 * p
+        for b in self.tl.pops:
+            dt = t - b
+            if 0 <= dt < 0.18:
+                z += 0.035 * (1 - dt / 0.18)
+                break
+        dx = dy = 0.0
+        for b in self.tl.beats + [0.0]:
+            dt = t - b
+            if 0 <= dt < 0.22:
+                k = 1 - dt / 0.22
+                dx = 18 * k * math.sin(t * 90)
+                dy = 14 * k * math.cos(t * 77)
+                break
+        if z <= 1.001 and dx == 0 and dy == 0:
+            return arr
+        if dx or dy:
+            z = max(z, 1.05)   # zoom in enough that the shake never shows an edge
+        img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
+        cw, ch = W / z, H / z
+        x0 = min(max((W - cw) / 2 + dx, 0), W - cw)
+        y0 = min(max((H - ch) / 2 + dy, 0), H - ch)
+        img = img.resize((W, H), Image.BILINEAR, box=(x0, y0, x0 + cw, y0 + ch))
+        return np.asarray(img, dtype=np.float32)
 
     def _glitch(self, arr: np.ndarray, dt: float) -> np.ndarray:
         shift = int(24 * (1 - dt / 0.2))

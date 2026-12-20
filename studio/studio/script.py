@@ -84,8 +84,8 @@ def validate(script: dict[str, Any], engine: str) -> list[str]:
     if len(script["titles"]) != 3:
         problems.append("titles must have exactly 3 alternatives")
     scenes = script["scenes"]
-    if not 3 <= len(scenes) <= 9:
-        problems.append("scene count must be 3-9")
+    if not 3 <= len(scenes) <= 11:
+        problems.append("scene count must be 3-11")
     for i, sc in enumerate(scenes, 1):
         if not sc.get("visual_prompt"):
             problems.append(f"scene {i}: missing visual_prompt")

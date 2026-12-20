@@ -51,7 +51,7 @@ def clean_text(narration: str) -> str:
     return re.sub(r"\s+", " ", narration.replace("*", "")).strip()
 
 
-def split_chunks(narration: str, max_words: int = 4, max_chars: int = 26) -> list[str]:
+def split_chunks(narration: str, max_words: int = 3, max_chars: int = 20) -> list[str]:
     """Split narration into short subtitle chunks, breaking at punctuation when possible."""
     words = clean_text(narration).split(" ")
     chunks: list[str] = []

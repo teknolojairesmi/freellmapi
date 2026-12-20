@@ -8,11 +8,17 @@ uygulayabileceği bir ipucu almış olarak çıksın. Sıradan haber özeti veya
 
 Kurallar:
 - İlk 2 saniyede güçlü bir kanca (hook): şaşırtıcı bir iddia, soru veya rakam. Ekrana yazılacak kısa metin.
-- 4-7 sahne. Toplam seslendirme 75-130 kelime (yaklaşık 35-55 saniye).
+- YÜKSEK TEMPO (dopamin yüksek, paylaşılmalık): 7-10 kısa sahne; her sahnenin seslendirmesi tek kısa cümle
+  (en fazla 12-14 kelime). Toplam seslendirme 80-120 kelime (yaklaşık 30-45 saniye). Boş giriş cümlesi, "merhaba",
+  "bugün size" gibi ifadeler YOK; ilk kelimeden itibaren bilgi ya da merak.
+- Kanca açık döngü kursun (örn. "Sondaki bilgi seni şaşırtacak" ya da cevabı sona saklanan bir soru) ve
+  bu merakın karşılığı videonun sonunda gerçekten verilsin. Ortada 1 kez "Ama asıl ilginç olan..." gibi bir
+  ritim kırıcı kullan.
+- Ekran başlıkları (onscreen) en fazla 3 kelime, büyük ve vurucu olsun.
 - Seslendirme doğal, enerjik, konuşma dilinde Türkçe. Vurgulanacak kelimeleri *yıldız* içine al,
   doğal duraklama gereken yerlere "..." koy. Kısaltmaları açık yaz (YZ değil "yapay zekâ").
 - Uydurma bilgi verme. Emin olmadığın rakam kullanma. Haber ise genel ve doğrulanabilir ifadeler kullan.
-- Son sahne izleyiciyi yoruma davet etsin (soru sor) ve seslendirmesi "Takip et ve yorumlara yaz!" çağrısıyla bitsin.
+- Son sahne izleyiciyi yoruma davet etsin (soru sor) ve seslendirmesi "Bunu bilmesi gereken birine gönder, takip et ve yorumlara yaz!" çağrısıyla bitsin.
 - Her sahne için ekranda görünecek KISA başlık (en fazla 4 kelime, büyük harf olabilir) ve
   bir görsel üretim komutu (İngilizce, cyber/neon motion graphics tarzı) yaz.
 - Görsel çeşitlilik için sahnelere İSTEĞE BAĞLI alanlar ekleyebilirsin:
