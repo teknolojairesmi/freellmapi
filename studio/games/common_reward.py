@@ -18,7 +18,7 @@ def stamp(d, text, y=1480):
     center(d, y + 20, text, f_stamp, WHITE)
 
 def footer(d, level):
-    for dy, txt, col in ((-230, "Yakaladıysan yorumlara YAKALADIM yaz!", WHITE), (-170, f"Takip et, Seviye {level + 1} geliyor", YEL)):
+    for dy, txt, col in ((-230, "Yakaladıysan yorumlara YAKALADIM yaz!", WHITE), (-170, f"Seviye {level + 1} için Abone Ol Ve Takip Et!", YEL)):
         x = (W - f_small.getlength(txt)) / 2
         d.text((x + 3, H + dy + 3), txt, font=f_small, fill=(0, 0, 0, 170))
         d.text((x, H + dy), txt, font=f_small, fill=col)
