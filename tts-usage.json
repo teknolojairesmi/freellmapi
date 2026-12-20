@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 60932,
+  "chars": 62777,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -204,6 +204,12 @@
     "at": "2026-12-20T01:45:05+00:00",
     "chars": 1741,
     "source": "tech:20261220-tech-02-qr-kod-yirtilsa-bile-neden-okunu",
+    "run": "50566426901"
+   },
+   {
+    "at": "2026-12-20T01:46:08+00:00",
+    "chars": 1845,
+    "source": "tech:20261220-tech-03-mikrodalga-firin-calisinca-wi-fi",
     "run": "50566426901"
    }
   ]
