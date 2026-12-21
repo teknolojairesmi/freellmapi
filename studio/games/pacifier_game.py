@@ -102,5 +102,53 @@ def frame(n):
     img.alpha_composite(ov)
     return np.asarray(img.convert("RGB"))
 
+def baby_cry(sr, seconds, seed=3):
+    """Synthesised (royalty-free) baby cry: repeated 'wa-aaah' wails with gasps, additive formant synthesis."""
+    rng = np.random.default_rng(seed)
+    out = np.zeros(int(seconds * sr), np.float32)
+    t0 = 0.05
+    while t0 < seconds - 0.4:
+        dur = rng.uniform(0.85, 1.25)
+        n = int(dur * sr)
+        if int(t0 * sr) + n > len(out):
+            n = len(out) - int(t0 * sr)
+        tt = np.arange(n) / sr
+        u = tt / dur
+        f0 = 390 + 160 * np.sin(np.pi * np.clip(u * 1.3, 0, 1)) - 40 * u + 9 * np.sin(2 * np.pi * 6.5 * tt)
+        f0 *= 1 + 0.01 * rng.standard_normal(n).cumsum() / np.sqrt(np.arange(1, n + 1))
+        ph = 2 * np.pi * np.cumsum(f0) / sr
+        w = np.clip(u / 0.12, 0, 1)                          # 'w' onset glides into 'aaa'
+        F1, F2, F3 = 500 + 600 * w, 900 + 1200 * w, 3800
+        sig = np.zeros(n)
+        for k in range(1, 22):
+            fk = k * f0
+            g = sum(a / (1 + ((fk - Fc) / bw) ** 2) for Fc, bw, a in ((F1, 220, 1.0), (F2, 300, 0.7), (F3, 500, 0.25)))
+            sig += g * np.sin(k * ph) / k ** 0.6
+        nz = np.convolve(rng.standard_normal(n), np.ones(6) / 6, mode="same")
+        sig += 0.05 * nz * (0.5 + 0.5 * np.sin(np.pi * u))   # breathiness / roughness
+        env = np.clip(tt / 0.06, 0, 1) * np.clip((dur - tt) / 0.18, 0, 1) * (0.8 + 0.2 * np.sin(np.pi * u))
+        s0 = int(t0 * sr)
+        out[s0:s0 + n] += (sig * env).astype(np.float32)
+        t0 += dur + rng.uniform(0.18, 0.32)                  # gasp for breath
+    return out / np.max(np.abs(out))
+
+def mix_audio(beat_wav, out_wav):
+    import wave
+    with wave.open(beat_wav) as w:
+        sr = w.getframerate()
+        beat = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32767
+    cry = baby_cry(sr, len(beat) / sr)
+    m = 0.45 * beat + 0.75 * cry[:len(beat)]
+    m = m / np.max(np.abs(m)) * 0.9
+    with wave.open(out_wav, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+        w.writeframes((m * 32767).astype(np.int16).tobytes())
+
 if __name__ == "__main__":
-    render(frame, sys.argv[1], "/tmp/beat_emzik.wav")
+    import subprocess
+    out = sys.argv[1]
+    render(frame, out + ".silent.mp4", "/tmp/beat_emzik.wav")
+    mix_audio("/tmp/beat_emzik.wav", "/tmp/emzik_mix.wav")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", out + ".silent.mp4", "-i", "/tmp/emzik_mix.wav", "-map", "0:v", "-map", "1:a",
+                    "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out], check=True)
+    __import__("os").remove(out + ".silent.mp4")
