@@ -54,7 +54,7 @@ GREY = mat("grey", (0.18, 0.19, 0.21), rough=0.45)
 METAL = mat("metal", (0.75, 0.76, 0.78), rough=0.25, metal=1.0)
 ORANGE = mat("orange", (0.9, 0.32, 0.03), rough=0.35, coat=0.3)
 GLASS = mat("lens", (0.01, 0.01, 0.015), rough=0.05, coat=1.0)
-PROP = mat("prop", (0.02, 0.02, 0.025), rough=0.3, alpha=0.16)
+PROP = mat("prop", (0.02, 0.02, 0.025), rough=0.3, alpha=0.05)
 BLADE = mat("blade", (0.05, 0.05, 0.06), rough=0.3, alpha=0.55)
 LED_RED = mat("led_red", (1, 0.05, 0.03), emit=(1, 0.05, 0.03), estr=30)
 LED_GRN = mat("led_grn", (0.05, 1, 0.2), emit=(0.05, 1, 0.2), estr=30)
@@ -80,6 +80,7 @@ bpy.ops.mesh.primitive_uv_sphere_add(radius=0.045, location=(0.215, 0, -0.08)); 
 drone.append(cyl("lens", 0.025, 0.02, (0.255, 0, -0.08), GLASS, rot=(0, math.radians(90), 0)))
 # arms, motors, props, LEDs
 leds = []
+hubs = []
 for sx in (-1, 1):
     for sy in (-1, 1):
         ang = math.atan2(sy * 0.3, sx * 0.3)
@@ -89,9 +90,13 @@ for sx in (-1, 1):
         drone.append(cyl(f"motor{sx}{sy}", 0.038, 0.05, (mx, my, 0.025), METAL))
         drone.append(cyl(f"mbase{sx}{sy}", 0.042, 0.025, (mx, my, -0.005), GRAPHITE))
         disc = cyl(f"disc{sx}{sy}", 0.19, 0.002, (mx, my, 0.058), PROP, verts=96); drone.append(disc)
+        bpy.ops.object.empty_add(location=(mx, my, 0.06)); hub = bpy.context.object; hub.name = f"hub{sx}{sy}"
+        hubs.append((hub, sx * sy)); drone.append(hub)
         for k, a in enumerate((0.3 + sx, 0.3 + sx + math.pi)):
             bl = bevel_box(f"blade{sx}{sy}{k}", (0.17, 0.028, 0.004), (mx + 0.085 * math.cos(a), my + 0.085 * math.sin(a), 0.06), BLADE, 0.002)
             bl.rotation_euler = (0.12, 0, a); drone.append(bl)
+            bpy.context.view_layer.update()
+            bl.parent = hub; bl.matrix_parent_inverse = hub.matrix_world.inverted()
         bpy.ops.mesh.primitive_uv_sphere_add(radius=0.018, location=(mx * 0.82, my * 0.82, -0.022)); led = bpy.context.object
         led.data.materials.append(LED_RED); bpy.ops.object.shade_smooth(); leds.append(led); drone.append(led)
         leg = cyl(f"leg{sx}{sy}", 0.008, 0.09, (sx * 0.10, sy * 0.08, -0.09), GREY); drone.append(leg)
@@ -129,11 +134,23 @@ def render(path, w, h, transparent=True):
 def show(objs, on):
     for o in objs: o.hide_render = not on
 
-# sprites
-show(batt, False); [l.data.materials.__setitem__(0, LED_RED) for l in leds]
-render(f"{OUT}/drone_empty.png", SPR_W, SPR_H)
-show(batt, True); [l.data.materials.__setitem__(0, LED_GRN) for l in leds]
-render(f"{OUT}/drone_full.png", SPR_W, SPR_H)
+# sprites: PHASES rotor positions with motion blur, so the props really spin in the video
+PHASES, STEP = 8, math.radians(67.5)            # 8 x 67.5 deg = 3 half turns -> seamless loop (2-blade props)
+sc.render.use_motion_blur = True; sc.render.motion_blur_shutter = 1.0; sc.render.motion_blur_position = "START"
+def set_phase(p):
+    for hub, dr in hubs:
+        hub.animation_data_clear()
+        for f, q in ((1, p), (2, p + 1)):
+            hub.rotation_euler = (0, 0, dr * q * STEP); hub.keyframe_insert("rotation_euler", index=2, frame=f)
+        for fc in hub.animation_data.action.fcurves if hasattr(hub.animation_data.action, "fcurves") else []:
+            for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
+    sc.frame_set(1)
+for state, mat_ in (("empty", LED_RED), ("full", LED_GRN)):
+    show(batt, state == "full"); [l.data.materials.__setitem__(0, mat_) for l in leds]
+    for p in range(PHASES):
+        set_phase(p)
+        render(f"{OUT}/drone_{state}_{p}.png", SPR_W, SPR_H)
+sc.render.use_motion_blur = False
 show(drone, False)
 render(f"{OUT}/battery.png", SPR_W, SPR_H)
 show(drone, True)

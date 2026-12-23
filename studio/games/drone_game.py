@@ -13,43 +13,60 @@ SPR = sys.argv[1]
 DRONE_Y = 520                                   # sprite top on the 1080x1920 canvas
 rng = np.random.default_rng(4)
 
-def sky_plate():
-    """Painted sky with soft fractal clouds and a hazy horizon far below."""
+EXTRA = 900                                     # extra cloud rows below the screen for the falling scroll
+
+def sky_layers():
+    """Fixed sky gradient (with hazy land and darker title/footer bands) + a tall cloud alpha map that scrolls."""
     yy = np.linspace(0, 1, H)[:, None]
     top, mid, bot = np.array([40, 95, 170]), np.array([120, 175, 230]), np.array([205, 220, 230])
     col = np.where(yy[..., None] < 0.6, top + (mid - top) * (yy[..., None] / 0.6), mid + (bot - mid) * ((yy[..., None] - 0.6) / 0.4))
-    img = np.broadcast_to(col, (H, 1, 3)).repeat(W, 1).astype(np.float32)
-    noise = np.zeros((H // 8, W // 8))
+    base = np.broadcast_to(col, (H, 1, 3)).repeat(W, 1).astype(np.float32)
+    base = np.where(yy[..., None] > 0.86, base * 0.55 + np.array([90, 110, 95]) * 0.45, base)
+    dark = (1 - 0.7 * np.clip(1 - np.linspace(0, 1, H) / 0.25, 0, 1)) * (1 - 0.6 * np.clip((np.linspace(0, 1, H) - 0.8) / 0.2, 0, 1))
+    HH = H + EXTRA
+    noise = np.zeros((HH // 8, W // 8))
     for k, amp in ((40, 1.0), (20, 0.45), (10, 0.2)):
-        small = rng.random((H // 8 // k + 2, W // 8 // k + 2))
-        noise += amp * np.asarray(Image.fromarray((small * 255).astype(np.uint8)).resize((W // 8, H // 8), Image.BICUBIC)) / 255
-    noise = np.asarray(Image.fromarray((np.clip(noise / 1.65, 0, 1) * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC)) / 255
-    cloud = np.clip((noise - 0.55) * 2.4, 0, 1)[..., None] * (0.35 + 0.65 * yy[..., None] ** 0.5)
-    img = img * (1 - cloud * 0.85) + 250 * cloud * 0.85
-    # distant land at the bottom, very hazy
-    land = (yy[..., None] > 0.86)
-    img = np.where(land, img * 0.55 + np.array([90, 110, 95]) * 0.45, img)
-    img *= 1 - 0.7 * np.clip(1 - np.linspace(0, 1, H) / 0.25, 0, 1)[:, None, None]       # darker top for titles
-    img *= 1 - 0.6 * np.clip((np.linspace(0, 1, H) - 0.8) / 0.2, 0, 1)[:, None, None]     # darker bottom for footer
-    return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).convert("RGBA")
+        small = rng.random((HH // 8 // k + 2, W // 8 // k + 2))
+        noise += amp * np.asarray(Image.fromarray((small * 255).astype(np.uint8)).resize((W // 8, HH // 8), Image.BICUBIC)) / 255
+    noise = np.asarray(Image.fromarray((np.clip(noise / 1.65, 0, 1) * 255).astype(np.uint8)).resize((W, HH), Image.BICUBIC)) / 255
+    cloud = np.clip((noise - 0.55) * 2.4, 0, 1) * 0.85
+    sharp = Image.fromarray((cloud * 255).astype(np.uint8))
+    blur = sharp.resize((W // 4, HH // 4)).filter(ImageFilter.BoxBlur(0)).resize((W, HH))
+    blur = np.asarray(blur.resize((W, HH // 12)).resize((W, HH), Image.BILINEAR))     # vertical streak = falling motion blur
+    return base, dark[:, None, None].astype(np.float32), np.asarray(sharp), blur
 
-SKY = sky_plate()
-EMPTY = Image.open(f"{SPR}/drone_empty.png").convert("RGBA")
-FULL = Image.open(f"{SPR}/drone_full.png").convert("RGBA")
+BASE, DARK, CLOUD, CLOUD_FALL = sky_layers()
+BASE_D = BASE * DARK; WHITE_D = 250 * DARK
+CLOUD_W = (0.35 + 0.65 * np.linspace(0, 1, H) ** 0.5)[:, None, None].astype(np.float32)
+
+def sky(offset, falling):
+    m = CLOUD_FALL if falling else CLOUD
+    a = m[offset:offset + H, :, None].astype(np.float32) / 255 * CLOUD_W
+    return Image.fromarray((BASE_D * (1 - a) + WHITE_D * a).astype(np.uint8)).convert("RGBA")
+
+PHASES = 8
+EMPTY = [Image.open(f"{SPR}/drone_empty_{p}.png").convert("RGBA") for p in range(PHASES)]
+FULL = [Image.open(f"{SPR}/drone_full_{p}.png").convert("RGBA") for p in range(PHASES)]
 BATT = Image.open(f"{SPR}/battery.png").convert("RGBA")
 ANC = json.load(open(f"{SPR}/anchors.json"))
 BT = ANC["battery_top"]
-SX = (W - EMPTY.width) // 2
+SX = (W - EMPTY[0].width) // 2
 
 def shadow_text(d, xy, text, font, fill, anchor="mm"):
     d.text((xy[0] + 3, xy[1] + 4), text, font=font, fill=(0, 0, 0, 160), anchor=anchor)
     d.text(xy, text, font=font, fill=fill, anchor=anchor)
 
+def title_fit(d, y, parts, size=84):
+    f = F("Black", size); x = (W - sum(f.getlength(p) for p, _ in parts)) / 2
+    for p, c in parts:
+        d.text((x + 4, y + 6), p, font=f, fill=(0, 0, 0, 160)); d.text((x, y), p, font=f, fill=c); x += f.getlength(p)
+
 def frame(n):
     ok = (n - N0) % HIT == 0 and n >= N0
     ph = 2 * math.pi * (n - N0) / HIT
-    img = SKY.copy()
-    # clouds drift slowly (parallax), drone wobbles; everything is exactly level on the reveal frames
+    # clouds rush upward (the drone is falling) and snap back to their normal place on the reveal frame
+    since = (n - N0) % HIT if n >= N0 else n + (HIT - N0)
+    img = sky(0 if ok else min(EXTRA, int(16 * since + 0.6 * since * since)), not ok)
     tilt = 0 if ok else 4.5 * math.sin(ph)
     bob = 0 if ok else 16 * math.sin(2 * ph) + 10
     if ok:
@@ -59,7 +76,7 @@ def frame(n):
         d = ImageDraw.Draw(img)
         for cx, cy, s, a, col in confetti:
             d.rectangle([cx, cy, cx + s, cy + s * 0.5], fill=col)
-    sprite = FULL if ok else EMPTY
+    sprite = (FULL if ok else EMPTY)[n % PHASES]
     if tilt:
         sprite = sprite.rotate(tilt, resample=Image.BICUBIC, center=(sprite.width / 2, BT[1]))
     img.alpha_composite(sprite, (SX, int(DRONE_Y + bob)))
@@ -80,9 +97,9 @@ def frame(n):
     # headline
     if ok:
         title(d, 230, [("Drone ", WHITE), ("DÜŞMEDİ!", GRN)])
-        center(d, 350, "120 metreden pilot sensin.", f_sub, (235, 235, 245))
+        center(d, 350, "SÜPER PİLOT! BATARYA YERİNDE!", F("Black", 58), GRN)
     else:
-        title(d, 230, [("Tam anında ", WHITE), ("DURDUR", YEL)])
+        title_fit(d, 230, [("TAM ORTADA ", WHITE), ("DURDUR!", YEL)])
         center(d, 350, "Bataryayı tak, drone düşmesin", f_sub, (225, 225, 235))
     # telemetry panel
     pan = Image.new("RGBA", (W, H), (0, 0, 0, 0)); pd = ImageDraw.Draw(pan)
