@@ -301,18 +301,19 @@ def chimp_clip(start, dur, rate=1.0, sr=48000):
 def monkey_audio(path, seconds=TOTAL / FPS + 0.3, sr=48000):
     mus = jungle_music(sr, seconds); mus = mus / np.max(np.abs(mus)) * 0.55
     v = np.zeros(len(mus))
-    laugh = chimp_clip(2.5, 1.1, 1.18)                 # quick 'hoo-ha hoo-ha' pants, a bit higher = cheeky laugh
+    laugh = chimp_clip(2.5, 0.5, 1.18)                 # quick 'hoo-ha hoo-ha' pants, a bit higher = cheeky laugh
     hoot = chimp_clip(6.68, 0.78, 1.0)                 # real excited scream for 'Yakalayamazsın!'
-    sad = chimp_clip(0.0, 1.0, 0.86)                   # long soft 'hooo', lowered = sad moan
+    sad = chimp_clip(0.0, 0.42, 0.86)                   # long soft 'hooo', lowered = sad moan
     catches = [k for k in range(N0, TOTAL, HIT) if k > SAFE]
     teases = [k for k in range(N0, TOTAL, HIT) if k <= SAFE]
     for k in teases:                                   # "Yakalayamazsın!" bubble frames
         _put(v, k / FPS, hoot, .8)
     for k in catches:
-        _put(v, k / FPS, sad, .85)
-    for k in range(0, TOTAL, 32):                      # "Hihihi!" bubbles, kept clear of the other voice lines
-        if all(abs(k - c) > 14 for c in catches + teases):
-            _put(v, k / FPS, laugh, .7)
+        _put(v, k / FPS, sad, 1.0)
+    for k in catches:                                  # between catch frames he laughs again ("Hihihi!")
+        _put(v, (k + 12) / FPS, laugh, .75)
+    env = np.convolve(np.abs(v), np.ones(2400) / 2400, mode="same"); env = np.clip(env / (env.max() + 1e-9) * 3, 0, 1)
+    mus = mus * (1 - 0.6 * env)[:, None]              # music ducks under the monkey so the voice is clearly heard
     m = mus + np.stack([v * 0.95, v * 0.85], 1)
     m = m / np.max(np.abs(m)) * 0.9
     with wave.open(path, "wb") as w:
