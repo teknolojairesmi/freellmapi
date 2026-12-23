@@ -287,10 +287,23 @@ def jungle_music(sr, seconds):
                     _put(L, te, marimba(m + 12, 0.25), .12); _put(R, te, marimba(m + 12, 0.25), .12)
     return np.stack([L, R], 1)
 
+CHIMP = str(__import__("pathlib").Path(__file__).resolve().parent / "assets" / "chimp_pant_hoot.ogg")   # CC BY 4.0, see assets/CREDITS.md
+
+def chimp_clip(start, dur, rate=1.0, sr=48000):
+    """Cut a piece of the real chimpanzee recording; rate > 1 raises pitch and speeds up, < 1 lowers and slows."""
+    af = f"atrim={start}:{start + dur},asetpts=N/SR/TB,highpass=f=180,asetrate={int(sr * rate)},aresample={sr}," \
+         f"afade=t=in:d=0.02,afade=t=out:st={max(0.0, dur / rate - 0.08):.3f}:d=0.08"
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", CHIMP, "-ac", "1", "-ar", str(sr), "-af", af, "-f", "s16le", "-"],
+                         capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, np.int16).astype(np.float32) / 32768
+    return x / (np.max(np.abs(x)) + 1e-9)
+
 def monkey_audio(path, seconds=TOTAL / FPS + 0.3, sr=48000):
     mus = jungle_music(sr, seconds); mus = mus / np.max(np.abs(mus)) * 0.55
     v = np.zeros(len(mus))
-    laugh, hoot, sad = monkey_laugh(), monkey_hoot(), monkey_whimper()
+    laugh = chimp_clip(2.5, 1.1, 1.18)                 # quick 'hoo-ha hoo-ha' pants, a bit higher = cheeky laugh
+    hoot = chimp_clip(6.68, 0.78, 1.0)                 # real excited scream for 'Yakalayamazsın!'
+    sad = chimp_clip(0.0, 1.0, 0.86)                   # long soft 'hooo', lowered = sad moan
     catches = [k for k in range(N0, TOTAL, HIT) if k > SAFE]
     teases = [k for k in range(N0, TOTAL, HIT) if k <= SAFE]
     for k in teases:                                   # "Yakalayamazsın!" bubble frames
