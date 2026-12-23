@@ -1,12 +1,12 @@
-"""'Tam anında durdur' oyunu, seviye 6 (2D): yaramaz maymun parkta zıplayıp kaçıyor ve gülüyor.
+"""'Tam anında durdur' oyunu (2D, seviye yazısı yok): yaramaz maymun parkta zıplayıp kaçıyor ve gülüyor.
 Daldan sarkan ipin halkası hedef. İlk 3 saniyede maymun halkanın altından eğilip geçer, yakalanmaz.
 3. saniyeden sonra her tam geçişte (tek kare) başı halkaya girer: boynunda iple üzgün şekilde yere oturur."""
-import math, sys
+import math, os, subprocess, sys, wave
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
-from pause_game import W, H, HIT, N0, FPS, CX, F, title, center, YEL, GRN, WHITE, f_sub
-from common_reward import chip, footer, render
+from pause_game import TOTAL, W, H, HIT, N0, FPS, CX, F, title, center, YEL, GRN, WHITE, f_sub
+from common_reward import footer, render
 
 LEVEL, A = 6, 330
 SAFE = 3 * FPS                       # no catch frame before 3 s
@@ -181,7 +181,6 @@ def frame(n):
         d = ImageDraw.Draw(ov)
         for cx, cy, s, col in confetti:
             d.rectangle([cx, cy, cx + s, cy + s * 0.5], fill=col)
-    chip(d, LEVEL)
     dark = (25, 30, 50)
     if ok:
         title(d, 210, [("Yaramaz maymun", WHITE)])
@@ -208,9 +207,109 @@ def frame(n):
             bubble(d, x + side * 250, fy - HEAD_UP - 150, "Hihihi!")
         if hit:   # pre-3 s centre pass: tease, he ducks under the loop
             bubble(d, x + 260, fy - HEAD_UP - 150, "Yakalayamazsın!")
-    footer(d, LEVEL)
+    footer(d)
     img.alpha_composite(ov)
     return np.asarray(img.convert("RGB"))
 
+# ---------- audio: original playful "jungle" track + synthesised monkey voice ----------
+def _put(buf, t, sig, g=1.0, sr=48000):
+    s0 = int(t * sr)
+    if 0 <= s0 < len(buf):
+        e = min(len(buf), s0 + len(sig)); buf[s0:e] += g * sig[:e - s0]
+
+def voice(f0, formants, sr=48000):
+    """Additive harmonic voice: f0 is a per-sample pitch curve, formants [(freq, bw, gain)]."""
+    ph = 2 * np.pi * np.cumsum(f0) / sr
+    out = np.zeros(len(f0))
+    for k in range(1, 40):
+        fk = k * f0
+        amp = sum(g * np.exp(-((fk - fc) / bw) ** 2) for fc, bw, g in formants) + 0.03
+        out += np.where(fk < 9000, amp / k ** 0.4, 0) * np.sin(k * ph)
+    return out / (np.max(np.abs(out)) + 1e-9)
+
+def monkey_laugh(sr=48000, n=6, base=820):
+    """'Hihihi' chatter: short rising squeaks with an 'i' vowel."""
+    out = []
+    for i in range(n):
+        d = 0.075; t = np.arange(int(d * sr)) / sr
+        f0 = base * (1 + 0.35 * t / d) * (1 - 0.04 * i) * (1 + 0.03 * np.sin(2 * np.pi * 40 * t))
+        syl = voice(f0, [(1300, 500, 1.0), (3000, 700, 0.8)]) * np.sin(np.pi * t / d) ** 0.6
+        out += [syl, np.zeros(int(0.045 * sr))]
+    return np.concatenate(out)
+
+def monkey_hoot(sr=48000):
+    """Teasing 'uuh-uuh-AAH!' hoot."""
+    parts = []
+    for d, a, b, fm in ((0.14, 420, 520, [(500, 250, 1), (900, 300, .5)]), (0.14, 460, 600, [(500, 250, 1), (900, 300, .5)]),
+                        (0.32, 600, 1100, [(900, 350, 1), (1500, 450, .8), (2600, 600, .4)])):
+        t = np.arange(int(d * sr)) / sr
+        f0 = a + (b - a) * (t / d) ** 0.7
+        parts += [voice(f0, fm) * np.sin(np.pi * t / d) ** 0.5, np.zeros(int(0.03 * sr))]
+    return np.concatenate(parts)
+
+def monkey_whimper(sr=48000):
+    """Sad falling 'uuuu' when caught."""
+    d = 0.9; t = np.arange(int(d * sr)) / sr
+    f0 = 700 * np.exp(-t * 0.9) * (1 + 0.05 * np.sin(2 * np.pi * 7 * t))
+    return voice(f0, [(450, 200, 1), (800, 250, .6)]) * np.sin(np.pi * t / d) ** 0.4
+
+def jungle_music(sr, seconds):
+    """138 BPM (one beat = 13 frames): marimba melody, bongos, shaker, plucked bass. C - Am - F - G."""
+    n = int(seconds * sr); L = np.zeros(n); R = np.zeros(n)
+    beat = (HIT / 2) / FPS; bar = 4 * beat; t0 = N0 / FPS - 4 * beat
+    hz = lambda m: 440 * 2 ** ((m - 69) / 12)
+    def marimba(m, d=0.35):
+        t = np.arange(int(d * sr)) / sr; f = hz(m)
+        return (np.sin(2 * np.pi * f * t) + 0.25 * np.sin(2 * np.pi * 3.9 * f * t) * np.exp(-t * 40)) * np.exp(-t * 9)
+    def bongo(f, d=0.18):
+        t = np.arange(int(d * sr)) / sr
+        return np.sin(2 * np.pi * np.cumsum(f * (1 + 0.6 * np.exp(-t * 60))) / sr) * np.exp(-t * 22)
+    def bass(m, d):
+        t = np.arange(int(d * sr)) / sr; f = hz(m)
+        return (np.sin(2 * np.pi * f * t) + 0.3 * np.sin(4 * np.pi * f * t)) * np.exp(-t * 4)
+    sh = np.random.default_rng(3).standard_normal(int(0.06 * sr)); sh = np.diff(sh, prepend=0) * np.exp(-np.arange(len(sh)) / sr * 60) * 0.12
+    chords = [(60, 64, 67), (57, 60, 64), (53, 57, 60), (55, 59, 62)]
+    melody = [[72, 76, 79, 76, 74, 72, 74, 76], [76, 72, 69, 72, 76, 79, 76, 72],
+              [77, 76, 72, 69, 72, 74, 76, 77], [79, 77, 74, 71, 74, 77, 79, 83]]
+    for b in range(int(seconds / bar) + 2):
+        st = t0 + b * bar; ch = chords[b % 4]
+        for e in range(8):
+            te = st + e * beat / 2
+            if te < 0: continue
+            _put(L, te, marimba(melody[b % 4][e]), .55); _put(R, te + 0.01, marimba(melody[b % 4][e]), .45)
+            _put(L, te, sh, 1.0 if e % 2 else .6); _put(R, te + beat / 4, sh, .7)
+            if e in (0, 3, 4, 6):
+                _put(L, te, bongo(190 if e % 4 == 0 else 280), .5); _put(R, te, bongo(190 if e % 4 == 0 else 280), .35)
+            if e % 2 == 0:
+                _put(L, te, bass(ch[0] - 24 + (7 if e == 4 else 0), beat * 0.9), .55); _put(R, te, bass(ch[0] - 24 + (7 if e == 4 else 0), beat * 0.9), .55)
+            if e in (2, 6):
+                for m in ch:
+                    _put(L, te, marimba(m + 12, 0.25), .12); _put(R, te, marimba(m + 12, 0.25), .12)
+    return np.stack([L, R], 1)
+
+def monkey_audio(path, seconds=TOTAL / FPS + 0.3, sr=48000):
+    mus = jungle_music(sr, seconds); mus = mus / np.max(np.abs(mus)) * 0.55
+    v = np.zeros(len(mus))
+    laugh, hoot, sad = monkey_laugh(), monkey_hoot(), monkey_whimper()
+    catches = [k for k in range(N0, TOTAL, HIT) if k > SAFE]
+    teases = [k for k in range(N0, TOTAL, HIT) if k <= SAFE]
+    for k in teases:                                   # "Yakalayamazsın!" bubble frames
+        _put(v, k / FPS, hoot, .8)
+    for k in catches:
+        _put(v, k / FPS, sad, .85)
+    for k in range(0, TOTAL, 32):                      # "Hihihi!" bubbles, kept clear of the other voice lines
+        if all(abs(k - c) > 14 for c in catches + teases):
+            _put(v, k / FPS, laugh, .7)
+    m = mus + np.stack([v * 0.95, v * 0.85], 1)
+    m = m / np.max(np.abs(m)) * 0.9
+    with wave.open(path, "wb") as w:
+        w.setnchannels(2); w.setsampwidth(2); w.setframerate(sr)
+        w.writeframes((m * 32767).astype(np.int16).tobytes())
+
 if __name__ == "__main__":
-    render(frame, sys.argv[1], "/tmp/beat6.wav")
+    out = sys.argv[1]
+    render(frame, out + ".silent.mp4", "/tmp/beat6.wav")
+    monkey_audio("/tmp/monkey_mix.wav")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", out + ".silent.mp4", "-i", "/tmp/monkey_mix.wav", "-map", "0:v", "-map", "1:a",
+                    "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out], check=True)
+    os.remove(out + ".silent.mp4")

@@ -17,8 +17,10 @@ def stamp(d, text, y=1480):
     d.rounded_rectangle([CX - sw / 2, y, CX + sw / 2, y + 140], 26, fill=(200, 20, 40, 240), outline=WHITE, width=8)
     center(d, y + 20, text, f_stamp, WHITE)
 
-def footer(d, level):
-    for dy, txt, col in ((-230, "Yakaladıysan yorumlara YAKALADIM yaz!", WHITE), (-170, f"Seviye {level + 1} için Abone Ol Ve Takip Et!", YEL)):
+def footer(d, level=None):
+    """level=None -> no level text at all (user's choice for the drone and monkey videos)."""
+    last = "Abone Ol Ve Takip Et!" if level is None else f"Seviye {level + 1} için Abone Ol Ve Takip Et!"
+    for dy, txt, col in ((-230, "Yakaladıysan yorumlara YAKALADIM yaz!", WHITE), (-170, last, YEL)):
         x = (W - f_small.getlength(txt)) / 2
         d.text((x + 3, H + dy + 3), txt, font=f_small, fill=(0, 0, 0, 170))
         d.text((x, H + dy), txt, font=f_small, fill=col)
