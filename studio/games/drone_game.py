@@ -6,7 +6,7 @@ import json, math, os, subprocess, sys, wave
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
-from pause_game import W, H, HIT, N0, FPS, CX, A, title, center, f_sub, f_small, F, YEL, RED, GRN, WHITE, confetti
+from pause_game import TOTAL, W, H, HIT, N0, FPS, CX, A, title, center, f_sub, f_small, F, YEL, RED, GRN, WHITE, confetti
 from common_reward import render
 
 SPR = sys.argv[1]
@@ -111,14 +111,70 @@ def rotor_buzz(sr, seconds):
     out = out / np.max(np.abs(out)) + 0.25 * nz
     return out / np.max(np.abs(out))
 
-def mix_audio(beat_wav, out_wav):
-    with wave.open(beat_wav) as w:
-        sr = w.getframerate()
-        beat = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32767
-    m = 0.75 * beat + 0.22 * rotor_buzz(sr, len(beat) / sr)[:len(beat)]
+def music(sr, seconds):
+    """Original synthwave track, 138 BPM (one beat = 13 frames, so every reveal frame lands on a beat).
+    A minor: Am - F - C - G, sidechained saw pad, 16th arpeggio, kick/clap/hats, chime on each reveal frame."""
+    n = int(seconds * sr); t = np.arange(n) / sr
+    beat = (HIT / 2) / FPS; bar = 4 * beat; t0 = N0 / FPS
+    L = np.zeros(n); R = np.zeros(n)
+    def put(buf, start, sig, g=1.0):
+        s0 = int(start * sr)
+        if 0 <= s0 < n:
+            e = min(n, s0 + len(sig)); buf[s0:e] += g * sig[:e - s0]
+    def saw(f, dur, det=0.0):
+        tt = np.arange(int(dur * sr)) / sr
+        return sum(2 * ((tt * f * (1 + d) + ph) % 1) - 1 for d, ph in ((0, 0), (det, .3), (-det, .6))) / 3
+    def lowpass(x, k):
+        return np.convolve(x, np.ones(k) / k, mode="same")
+    chords = [(57, 60, 64), (53, 57, 60), (48, 52, 55), (55, 59, 62)]          # Am F C G (midi)
+    hz = lambda m: 440 * 2 ** ((m - 69) / 12)
+    tt = np.arange(int(0.3 * sr)) / sr
+    kick = np.sin(2 * np.pi * np.cumsum(45 + 120 * np.exp(-tt * 35)) / sr) * np.exp(-tt * 8)
+    clap = lowpass(rng.standard_normal(int(0.18 * sr)), 3) * np.exp(-np.arange(int(0.18 * sr)) / sr * 22) * 0.5
+    hat = np.diff(rng.standard_normal(int(0.09 * sr)), prepend=0) * np.exp(-np.arange(int(0.09 * sr)) / sr * 45) * 0.18
+    side = np.ones(n)                                                               # sidechain envelope
+    k = 0
+    while t0 - 4 * beat + k * beat < seconds:
+        st = t0 - 4 * beat + k * beat
+        if st >= 0:
+            put(L, st, kick); put(R, st, kick)
+            s0 = int(st * sr); e = min(n, s0 + int(0.3 * sr))
+            side[s0:e] = np.minimum(side[s0:e], 1 - 0.75 * np.exp(-np.arange(e - s0) / sr * 9))
+            if k % 2 == 1: put(L, st, clap, .9); put(R, st, clap, .9)
+            put(L, st + beat / 2, hat, 1.0); put(R, st + beat / 2, hat, 0.7)
+        k += 1
+    pad = np.zeros(n); bassl = np.zeros(n); arp = np.zeros(n)
+    for b in range(-1, int(seconds / bar) + 2):
+        st = t0 - 4 * beat + b * bar
+        ch = chords[b % 4]
+        sig = sum(saw(hz(m), bar, 0.006) for m in ch) / 3
+        sig = lowpass(sig, 18) * np.minimum(1, np.arange(len(sig)) / (0.05 * sr))
+        put(pad, st, sig)
+        for e8 in range(8):                                                        # 8th-note octave bass
+            m = ch[0] - 24 + (12 if e8 % 2 else 0)
+            put(bassl, st + e8 * beat / 2, lowpass(saw(hz(m), beat / 2 * 0.9), 6) * np.exp(-np.arange(int(beat / 2 * 0.9 * sr)) / sr * 5))
+        notes = [ch[0] + 12, ch[1] + 12, ch[2] + 12, ch[1] + 24]
+        for s16 in range(16):
+            tn = np.arange(int(beat / 4 * sr)) / sr
+            f = hz(notes[s16 % 4])
+            pl = (np.sin(2 * np.pi * f * tn) + 0.4 * np.sin(4 * np.pi * f * tn)) * np.exp(-tn * 18)
+            put(arp, st + s16 * beat / 4, pl)
+    pad *= side; bassl *= side
+    L += 0.32 * pad + 0.5 * bassl + 0.22 * arp; R += 0.32 * np.roll(pad, int(0.012 * sr)) + 0.5 * bassl + 0.22 * np.roll(arp, int(beat / 4 * sr * 0.75))
+    tc = np.arange(int(1.2 * sr)) / sr                                              # reveal chime
+    chime = sum(np.sin(2 * np.pi * hz(m) * tc) * np.exp(-tc * 4) for m in (81, 88, 93)) / 3
+    for i in range(10):
+        put(L, (N0 + i * HIT) / FPS, chime, .35); put(R, (N0 + i * HIT) / FPS, chime, .35)
+    return np.stack([L, R], 1)
+
+def mix_audio(_beat_wav, out_wav, seconds=TOTAL / FPS + 0.3):
+    sr = 48000
+    m = music(sr, seconds)
+    buzz = rotor_buzz(sr, seconds)[:len(m)]
+    m = m / np.max(np.abs(m)) + 0.10 * buzz[:, None]
     m = m / np.max(np.abs(m)) * 0.9
     with wave.open(out_wav, "wb") as w:
-        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+        w.setnchannels(2); w.setsampwidth(2); w.setframerate(sr)
         w.writeframes((m * 32767).astype(np.int16).tobytes())
 
 if __name__ == "__main__":
