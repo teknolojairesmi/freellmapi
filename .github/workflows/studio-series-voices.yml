@@ -7,6 +7,7 @@ on:
   push:
     paths:
       - "studio/series/*/bolum-*.json"
+      - "studio/series/*/ses-kontrol-*.json"
 
 permissions:
   contents: write
@@ -45,4 +46,20 @@ jobs:
             tar -C out -czf "$name.tar.gz" "$name"
             gh release upload studio-tests "$name.tar.gz" --clobber
             echo "::notice title=$name::$(tail -c 600 voices.log | tr '\n' ' ')"
+          done
+
+      - name: Listen to the takes again (transcript, naturalness; free Gemini key)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          for f in $(git diff --name-only --diff-filter=AM HEAD~1 HEAD -- 'studio/series/*/ses-kontrol-*.json'); do
+            dir="$(dirname "$f")"
+            ep="$dir/$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["episode"])' "$f")"
+            name="$(basename "$dir")-$(basename "$ep" .json)-sesler"
+            mkdir -p out && gh release download studio-tests -p "$name.tar.gz" --clobber && tar -xzf "$name.tar.gz" -C out
+            python studio/series/voice_check.py "$f" "$ep" "out/$name"
+            tar -C out -czf "$name.tar.gz" "$name"
+            gh release upload studio-tests "$name.tar.gz" --clobber
           done
