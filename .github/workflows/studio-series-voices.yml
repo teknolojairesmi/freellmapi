@@ -29,6 +29,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q -r studio/requirements.txt
+      - run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg)
       - name: Read the lines of the changed episodes
         env:
           GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
