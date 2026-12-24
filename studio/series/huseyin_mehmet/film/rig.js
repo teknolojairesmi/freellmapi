@@ -62,7 +62,7 @@ function limb(g, a, b, c, w1, w2, w3, color, o = {}) {
     const p = new Path2D(), A = L.concat(R.reverse());
     A.forEach((q, i) => i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])); p.closePath();
     const cap = (x, y, r) => { const z = new Path2D(); z.arc(x + dx, y + dy, r, 0, 2 * Math.PI, true); p.addPath(z); };
-    cap(a[0], a[1], w1 / 2 + grow); if (!o.flat) cap(c[0], c[1], w3 / 2 + grow);
+    cap(a[0], a[1], w1 / 2 + grow); { const m = pt(0.5); cap(m[0], m[1], w2 / 2 + grow); } if (!o.flat) cap(c[0], c[1], w3 / 2 + grow);
     return p;
   };
   g.fillStyle = INK; g.fill(path(0.75, 0, 0));
@@ -90,7 +90,8 @@ function hand(g, at, ang, kind, skin, flip = 1, s = 1) {
   const palm = () => shape(g, 'M-2,-3.6 C1,-4.8 6,-4.8 7.6,-3.4 C8.8,-1.5 8.8,2 7.4,3.8 C5,5 0,4.6 -2,3.6 Z', skin, { off: [-0.6, -1.6], dark: dark(skin, 0.24) });
   if (kind === 'open') { F([[[6, -3], [12.6, -5.4]], [[7, -1], [14.4, -1.6]], [[7, 1.2], [13.8, 2]], [[6, 3], [11.6, 5]]], 2.9); palm(); F([[[1.5, -3], [4.4, -7.4], [6.6, -8.6]]], 3.1); }
   else if (kind === 'point') { F([[[6, -2.4], [15.2, -3]]], 3.1); palm(); F([[[7, 0], [8.6, 0.4], [6, 1.6]], [[6.6, 2.4], [7.8, 3], [5, 3.6]]], 2.9); F([[[1.5, -2.4], [5, -5.2], [7.4, -4.6]]], 3); }
-  else if (kind === 'fist' || kind === 'phone' || kind === 'pen') {
+  else if (kind === 'fist' || kind === 'phone' || kind === 'pen' || kind === 'ear') {
+    if (kind === 'ear') { shape(g, 'M-7,-5 L14,-5 Q15.4,-5 15.4,-3.6 L15.4,3.6 Q15.4,5 14,5 L-7,5 Q-8.4,5 -8.4,3.6 L-8.4,-3.6 Q-8.4,-5 -7,-5 Z', '#20242c', { off: [-1, -1], rim: '#8a97ad' }); }
     if (kind === 'phone') { shape(g, 'M-1.5,-13 L5.2,-13 Q6.4,-13 6.4,-11.8 L6.4,7 Q6.4,8.2 5.2,8.2 L-1.5,8.2 Q-2.7,8.2 -2.7,7 L-2.7,-11.8 Q-2.7,-13 -1.5,-13 Z', '#20242c', { off: [-1, -1] }); }
     if (kind === 'pen') { g.save(); g.translate(7, 0); g.rotate(0.9); shape(g, 'M-7,-0.7 L8,-0.7 L10,0 L8,0.7 L-7,0.7 Z', '#2746b8', { line: 0.6 }); g.restore(); }
     palm(); F([[[6.4, -3], [8.8, -2.2], [5.6, -1.4]], [[7, -0.8], [9.2, 0], [6, 0.6]], [[6.8, 1.6], [8.6, 2.2], [5.6, 2.8]]], 2.8); F([[[1.2, -3], [4.6, -5], [6.6, -3.2]]], 3);
@@ -217,7 +218,7 @@ const CAST = {
       line(g, 'M1,-47 C0.6,-42 1,-38 0.6,-34 M7,-47 C7.4,-43 7,-39 7.4,-36', 1.2, '#f6efe0'); 
       shape(g, 'M-11,-20 L15,-20 C17.4,-15 18.6,-9 18.4,-5 L-14.6,-5 C-14.4,-10 -13,-16 -11,-20 Z', '#d59717', { dark: '#a3661a', off: [2, -1.4], line: 0.7 });
       line(g, 'M-20.6,-1.6 C-10,3.6 12,3.6 21.6,-3.4', 0.7, 'rgba(90,50,10,.8)');
-      g.save(); g.translate(3, -29.5); g.font = '900 7.4px Inter'; g.textAlign = 'center'; g.fillStyle = '#fff6e0'; g.fillText('MOTOR?', 0, 0); g.restore();
+      shape(g, 'M-22,-31 L21.6,-31 L22,-25.6 L-22.6,-25.6 Z', '#fff3d6', { off: [4, -1.4], dark: '#c9a878', line: 0.5 });
     },
     sleeve: '#e0a21c', pants: '#565d49', shoe: '#c8452e', sole: '#f2ede2', armW: [13.6, 12, 10],
   },
@@ -300,7 +301,7 @@ function figure(g, name, pose) {
   const arm = (side, p) => {
     if (!p) return;
     const s = side === 'near' ? [-sh + 4.6, sy] : [sh - 5.4, sy + 0.6];
-    const [e, h] = ik(s, p.h, 29, 27, p.bend ?? 1);
+    const [e, h] = p.e ? [p.e, p.h] : ik(s, p.h, 29, 27, p.bend ?? 1); // p.e = foreshortened arm, elbow given
     const col = side === 'far' && !p.front ? dark(C.sleeve, 0.22) : C.sleeve, w = C.armW;
     const a = p.a ?? Math.atan2(h[1] - e[1], h[0] - e[0]);
     const cast = C.sling && side === 'near';
@@ -318,17 +319,18 @@ function figure(g, name, pose) {
       line(g, `M${e[0] - 3},${e[1] + 3} Q${(e[0] + wr[0]) / 2},${e[1] + 5} ${wr[0] - 3},${wr[1] + 3}`, 0.5, 'rgba(80,70,90,.6)');
     }
   };
-  if (pose.far && !pose.far.front) arm('far', pose.far);
+  if (pose.far && !pose.far.front && !pose.farOverHead) arm('far', pose.far);
   // neck
   const hx = 1.4 + (pose.hx || 0), hy = -76 - br * 0.9 + (pose.hy || 0);
   shape(g, `M-6.4,-52 L${-6 + hx * 0.5},-66 L${7 + hx * 0.5},-66 L8.6,-52 C4,-49.6 -2,-49.6 -6.4,-52 Z`, dark(C.skin, 0.2), { off: [1, -5], dark: dark(C.skin, 0.42), shade: 0.7 });
   g.save(); g.scale(1 + br * 0.006, 1 + br * 0.008); C.torso(g); g.restore();
   if (C.sling) { line(g, 'M-7,-57 C-14,-44 -17,-34 -17.4,-26', 4.4, INK); line(g, 'M-7,-57 C-14,-44 -17,-34 -17.4,-26', 3, '#e9e5dc'); line(g, 'M10,-57 C11,-46 10,-34 8,-24', 4.2, INK); line(g, 'M10,-57 C11,-46 10,-34 8,-24', 2.8, '#e9e5dc'); }
-  if (pose.far && pose.far.front) arm('far', pose.far);
+  if (pose.far && pose.far.front && !pose.farOverHead) arm('far', pose.far);
   const near = () => arm('near', pose.near);
   if (!pose.nearOverHead) near();
   g.save(); g.translate(hx, hy); g.translate(0, 14); g.rotate((pose.tilt || 0)); g.translate(0, -14 + (pose.nod || 0));
   g.scale(1.09, 1.09); head(g, C, f); g.restore();
   if (pose.nearOverHead) near();
+  if (pose.farOverHead) arm('far', { ...pose.far, front: 1 });
   g.restore();
 }

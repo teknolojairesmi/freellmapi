@@ -24,7 +24,10 @@ EARS = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini
 
 def ask(key: str, model: str, body: dict) -> tuple[int, dict | str]:
     name = model if model.startswith("models/") else f"models/{model}"
-    r = requests.post(f"{GEMINI_URL}/{name}:generateContent", headers={"x-goog-api-key": key}, json=body, timeout=240)
+    try:
+        r = requests.post(f"{GEMINI_URL}/{name}:generateContent", headers={"x-goog-api-key": key}, json=body, timeout=110)
+    except requests.RequestException as exc:
+        return 0, type(exc).__name__
     return (200, r.json()) if r.status_code == 200 else (r.status_code, r.text[:300].replace(key, "***"))
 
 
@@ -88,7 +91,8 @@ def main() -> int:
             time.sleep(7)
     if req.get("check"):
         for who in ep["voices"]:
-            report["check"][who] = listen(key, who, [ln for ln in ep["lines"] if ln["who"] == who], out)
+            mine = [ln for ln in ep["lines"] if ln["who"] == who]
+            report["check"][who] = [listen(key, who, mine[i:i + 6], out) for i in range(0, len(mine), 6)]
     (out / "check.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=1))
     return 0
