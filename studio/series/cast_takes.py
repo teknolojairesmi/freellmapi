@@ -16,6 +16,7 @@ import re
 import shutil
 import sys
 import time
+import wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -85,6 +86,17 @@ def hear(key: str, wav: Path) -> dict | str:
     return last
 
 
+def join_cuts(src: Path, cuts: dict, dst: Path) -> None:
+    """The pieces the film uses, one second apart, so the listener judges what the viewer will hear."""
+    with wave.open(str(src)) as r:
+        rate, wide = r.getframerate(), r.getsampwidth() * r.getnchannels()
+        pcm = r.readframes(r.getnframes())
+        with wave.open(str(dst), "wb") as w:
+            w.setparams(r.getparams())
+            for start, end in cuts.values():
+                w.writeframes(pcm[int(start * rate) * wide:int(end * rate) * wide] + bytes(rate * wide))
+
+
 def main() -> int:
     ep = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     out = Path(sys.argv[2])
@@ -125,7 +137,11 @@ def main() -> int:
     save = lambda: (out / "cast.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")  # noqa: E731
     for name in ep.get("recheck", []):  # earlier takes, unpacked next to this one by the workflow
         if (out.parent / "once" / f"{name}.wav").exists():
-            shutil.copy(out.parent / "once" / f"{name}.wav", out / f"once-{name}.wav")
+            cuts = ep.get("cuts", {}).get(name)  # only the chosen pieces of the take: {line id: [start, end]}
+            if cuts:
+                join_cuts(out.parent / "once" / f"{name}.wav", cuts, out / f"once-{name}.wav")
+            else:
+                shutil.copy(out.parent / "once" / f"{name}.wav", out / f"once-{name}.wav")
             report["takes"][f"once-{name}"] = {"model": "earlier", "seconds": 0}
     save()
 
