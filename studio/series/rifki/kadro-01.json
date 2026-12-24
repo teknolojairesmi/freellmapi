@@ -1,0 +1,25 @@
+{
+ "title": "Rıfkı sanayide",
+ "chirp": false,
+ "voices": {
+  "rifki": {
+   "name": "Algenib",
+   "takes": 2,
+   "profile": "You are Rıfkı, a chubby 45-year-old Turkish man with a deep, gravelly, warm chest voice, acting in a realistic Turkish street comedy. Speak native Istanbul Turkish at a natural pace, every syllable clear. First he worries about his old car, then he is fed up and explodes, but the voice stays deep and full and never goes high or thin.",
+   "models": ["models/gemini-2.5-flash-preview-tts", "models/gemini-3.8-flash-tts"]
+  },
+  "usta": {
+   "name": "Orus",
+   "takes": 2,
+   "profile": "You are an experienced 60-year-old Turkish car mechanic with a calm, dry, slightly tired mature voice, acting in a realistic Turkish street comedy. Speak native Turkish, unhurried, every syllable clear, deadpan.",
+   "models": ["models/gemini-2.5-flash-preview-tts", "models/gemini-3.8-flash-tts"]
+  }
+ },
+ "lines": [
+  {"id": "r1", "who": "rifki", "text": "Hop, hop, hop! Yapma Şahin'im, yapma!"},
+  {"id": "r2", "who": "rifki", "text": "Usta, bir bakıver şuna."},
+  {"id": "u1", "who": "usta", "text": "Hmm... Motor bozuk, Rıfkı."},
+  {"id": "u2", "who": "usta", "text": "Geçmiş olsun."},
+  {"id": "r3", "who": "rifki", "text": "Amına goyim! Yine mi ya? Bu ay üçüncü motor bu!"}
+ ]
+}
