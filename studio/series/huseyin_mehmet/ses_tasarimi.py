@@ -198,15 +198,13 @@ def main() -> int:
         a(t + 0.08, pop(240), 0.55)
     a(w("m08", "tamiy") - 0.12, ding((1318, 1760)), 0.5)
     a(K["shake"] + 0.05, thud(), 0.4); a(K["shake"] + 0.12, ding((1047, 1319, 1568)), 0.35); a(K["shake"] + 0.1, boom(0.6), 0.35)
-    # notary: clock, pen, stamp
-    for i in range(int((K["doc"] - K["noter"]) / 0.5)):
-        a(K["noter"] + i * 0.5, click(0.015, 2500, 6000), 0.10)
+    # notary: pen and stamp only; ticks and bright noise under quiet voices sound like a bad recording
     a(K["noter"] + 0.1, pop(340), 0.5); a(K["doc"] + 0.02, whoosh(0.35), 0.35)
     for i in range(11):
         n = int(0.085 * SR)
-        a(K["doc"] + 0.47 + i * 0.1, bandnoise(n, 2500, 8000) * np.sin(np.linspace(0, np.pi, n)), 0.10)
+        a(K["doc"] + 0.47 + i * 0.1, bandnoise(n, 700, 2200) * np.sin(np.linspace(0, np.pi, n)), 0.06)
     a(K["doc"] + 1.9, thud(), 1.0); a(K["doc"] + 1.9, boom(0.7), 0.8)
-    a(K["pay"], boom(0.8), 0.6); a(K["pay"] + 0.05, coins(12), 0.35); a(K["pay"] + 0.6, whoosh(0.5), 0.45); a(K["pay"] + 1.0, cash(), 0.75); a(K["pay"] + 1.45, ding((1047, 1319, 1568)), 0.35)
+    a(K["pay"], boom(0.8), 0.6); a(K["pay"] + 0.05, coins(8), 0.14); a(K["pay"] + 0.6, whoosh(0.5), 0.45); a(K["pay"] + 1.0, cash(), 0.45); a(K["pay"] + 1.45, ding((1047, 1319, 1568)), 0.35)
     a(w("f02", "otuz"), pop(), 0.35)
     # the word duels: wrong word squeaks in, right word lands
     for lid in ("e02b", "e06b", "w02"):
@@ -215,7 +213,7 @@ def main() -> int:
         a(L[lid]["s"], pop(620), 0.4); a(hit - 0.1, scratch()[: int(0.16 * SR)], 0.25); a(hit, thud(), 0.6); a(hit, pop(240), 0.5)
     # comic stop
     c = w("f03", "orasını")
-    a(c - 0.30, scratch(), 0.45); a(c + 0.1, crickets(L["f03"]["e"] - c + 0.2), 0.05)
+    a(c - 0.30, tone(196, 0.5, 0.16, ((1, 1), (2, 0.3))), 0.35)
     a(K["freeze"], boom(1.3), 1.0); a(K["freeze"], click(0.06, 900, 8000), 0.7); a(K["freeze"] + 0.2, whoosh(0.35), 0.45)
     a(K["end"] + 0.05, pop(300), 0.6); a(K["end"] + 0.4, pop(420), 0.4); a(K["end"] + 0.65, pop(520), 0.5)
     # places: birds and far traffic outside, quiet room tone inside

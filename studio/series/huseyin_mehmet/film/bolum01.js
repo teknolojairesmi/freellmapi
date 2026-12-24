@@ -206,9 +206,9 @@ function buildShots() {
   add(K('end'), (g, t, u) => { scene(g, 'noter-dis', { x: .5, y: .62, z: 1.2 + u * .03 }, { t, blur: 12, front: 0 }); g.fillStyle = 'rgba(14,8,26,.62)'; g.fillRect(0, 0, W, H);
     const pop = (a, x, y, fn) => { if (u < a) return; const k = back((u - a) / .32); g.save(); g.translate(x, y); g.scale(k, k); fn(); g.restore(); };
     g.save(); g.translate(0, 60); const L2 = g; put(L2, 'mehmet', 300, 2290, 5.6, 1, act('mehmet', t, { face: { smile: 1, browL: .6, browR: .6, eye: 1.1 }, far: { h: [30, -66 + Math.sin(t * 7) * 3], k: 'open', a: -1.4 + Math.sin(t * 7) * .25, front: 1 } })); put(L2, 'huseyin', 790, 2320, 5.7, -1, act('huseyin', t, { face: { smile: .9, browL: .3, browR: .5 }, far: { h: [30, -52], k: 'thumb', a: -.1, front: 1 } })); g.restore();
-    pop(.05, W / 2, 330, () => { g.rotate(-.03); txt(g, 'DEVAMI', 0, -70, 150, '#fff', { stroke: 38 }); txt(g, '2. BÖLÜMDE', 0, 85, 150, '#ffb52e', { stroke: 38 }); });
+    pop(.05, W / 2, 330, () => { g.rotate(-.03); txt(g, 'DEVAMI', 0, -78, 140, '#fff', { stroke: 38 }); txt(g, '2. BÖLÜMDE', 0, 100, 150, '#ffb52e', { stroke: 38 }); });
     pop(.4, W / 2, 660, () => { txt(g, 'Sence Şükrü’yü kim tamir edecek?', 0, 0, 56, '#fff', { stroke: 14, w: 800 }); });
-    pop(.65, W / 2, 830, () => { const b = 1 + .03 * Math.sin(u * 7); g.scale(b, b); pill(g, -450, -100, 900, 200, 44, '#e02a20'); g.lineWidth = 9; g.strokeStyle = '#fff'; g.stroke(); txt(g, 'TAKİP ET VE', 0, -42, 66, '#fff', { stroke: 0 }); txt(g, 'YORUMLARA YAZ', 0, 40, 74, '#fff', { stroke: 0 }); });
+    pop(.65, W / 2, 870, () => { const b = 1 + .025 * Math.sin(u * 7); g.scale(b, b); pill(g, -470, -145, 940, 290, 48, '#e02a20'); g.lineWidth = 9; g.strokeStyle = '#fff'; g.stroke(); txt(g, '2. bölüm için', 0, -82, 62, '#ffe08a', { stroke: 0 }); txt(g, 'beğenmeyi ve takip', 0, 0, 74, '#fff', { stroke: 0 }); txt(g, 'etmeyi unutma.', 0, 82, 74, '#fff', { stroke: 0 }); });
   }, { tr: 'flash' });
   S.sort((a, b) => a.a - b.a); return S;
 }

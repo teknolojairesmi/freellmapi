@@ -10,6 +10,9 @@ import parselmouth
 from parselmouth.praat import call
 
 
+LEAST = 2 ** (-2 / 12)  # never more than two semitones: beyond that the voice starts to crackle
+
+
 def even(src: Path, dst: Path, knee: float, power: float) -> str:
     s = parselmouth.Sound(str(src))
     man = call(s, "To Manipulation", 0.01, 75, 450)
@@ -24,6 +27,7 @@ def even(src: Path, dst: Path, knee: float, power: float) -> str:
     base = min(1.0, (knee / med) ** 0.75)  # a line that is high as a whole comes down as a whole
     g = f * base
     g = np.where(g > knee, knee * (g / knee) ** power, g)
+    g = np.maximum(g, f * LEAST)
     if np.allclose(g, f):
         s.save(str(dst), "WAV")
         return "as it was"

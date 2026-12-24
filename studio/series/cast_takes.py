@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import voice_clean  # noqa: E402
 from voice_check import EARS, TTS_MODELS, ask  # noqa: E402
 from voices import chirp, write_wav  # noqa: E402
 
@@ -140,6 +141,8 @@ def main() -> int:
             cuts = ep.get("cuts", {}).get(name)  # only the chosen pieces of the take: {line id: [start, end]}
             if cuts:
                 join_cuts(out.parent / "once" / f"{name}.wav", cuts, out / f"once-{name}.wav")
+                if ep.get("clean"):  # as in the film
+                    voice_clean.clean(out / f"once-{name}.wav", out / f"once-{name}.wav")
             else:
                 shutil.copy(out.parent / "once" / f"{name}.wav", out / f"once-{name}.wav")
             report["takes"][f"once-{name}"] = {"model": "earlier", "seconds": 0}
