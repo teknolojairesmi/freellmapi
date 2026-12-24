@@ -1,0 +1,48 @@
+name: Studio series voices (free Google TTS)
+
+# Voices for story episodes under studio/series/<series>/<episode>.json.
+# Runs only when an episode script is pushed. Free tier only, nothing is posted;
+# the WAV files go to the "studio-tests" pre-release.
+on:
+  push:
+    paths:
+      - "studio/series/*/bolum-*.json"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: studio-series-voices
+  cancel-in-progress: false
+
+jobs:
+  voices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r studio/requirements.txt
+      - name: Read the lines of the changed episodes
+        env:
+          GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          STUDIO_TTS_ENABLED: "true"
+          STUDIO_TTS_FREE_ONLY: "true"
+          STUDIO_DATA_DIR: /tmp/voice-data
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          gh release view studio-tests >/dev/null 2>&1 || gh release create studio-tests --prerelease --title studio-tests --notes "Studio test files"
+          for f in $(git diff --name-only --diff-filter=AM HEAD~1 HEAD -- 'studio/series/*/bolum-*.json'); do
+            name="$(basename "$(dirname "$f")")-$(basename "$f" .json)-sesler"
+            python studio/series/voices.py "$f" "out/$name" | tee voices.log
+            tar -C out -czf "$name.tar.gz" "$name"
+            gh release upload studio-tests "$name.tar.gz" --clobber
+            echo "::notice title=$name::$(tail -c 600 voices.log | tr '\n' ' ')"
+          done
