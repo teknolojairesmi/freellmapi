@@ -41,7 +41,8 @@
    "id": "e03",
    "who": "huseyin",
    "text": "Oğlum, elimizde topu topu elli bin lira var. Doğru motoru alırsak bu parayı katlarız.",
-   "style": "hevesli, ikna etmeye çalışarak"
+   "style": "hevesli, ikna etmeye çalışarak",
+   "take": "act"
   },
   {
    "id": "e04",
@@ -71,7 +72,8 @@
    "id": "t01",
    "who": "kemal",
    "text": "Alo, buyurun?",
-   "style": "telefonda, sakin orta yaşlı adam"
+   "style": "telefonda, sakin orta yaşlı adam",
+   "take": "act"
   },
   {
    "id": "t02",
@@ -83,7 +85,8 @@
    "id": "t03",
    "who": "kemal",
    "text": "Aleyküm selam. Duruyor kardeşim. Ama baştan söyleyeyim, motor kazalı.",
-   "style": "telefonda, dürüst ve sakin"
+   "style": "telefonda, dürüst ve sakin",
+   "take": "act"
   },
   {
    "id": "t04",
@@ -95,7 +98,8 @@
    "id": "m01",
    "who": "kemal",
    "text": "Hoş geldiniz gençler. Motor bu işte.",
-   "style": "sıcak ama yorgun"
+   "style": "sıcak ama yorgun",
+   "take": "act"
   },
   {
    "id": "m02",
@@ -107,13 +111,15 @@
    "id": "m03",
    "who": "kemal",
    "text": "Geçen ay bununla kaza yaptım. Hanım da dedi ki: Ya motor gider, ya ben!",
-   "style": "dert yanarak, hafif komik"
+   "style": "dert yanarak, hafif komik",
+   "take": "act"
   },
   {
    "id": "m04",
    "who": "kemal",
    "text": "Normali elli bin. Kazalı diye on beş bine bırakıyorum.",
-   "style": "net, pazarlık bitmiş gibi"
+   "style": "net, pazarlık bitmiş gibi",
+   "take": "act"
   },
   {
    "id": "m05",
@@ -131,7 +137,8 @@
    "id": "m07",
    "who": "huseyin",
    "text": "Zaten böyle alıp satmayacağız, mal! Tamir edeceğiz, sonra satacağız!",
-   "style": "çok sinirli, bağırarak"
+   "style": "çok sinirli, bağırarak",
+   "take": "act"
   },
   {
    "id": "m08",
@@ -143,25 +150,29 @@
    "id": "m09",
    "who": "huseyin",
    "text": "Ya sabır... Abi, on beş bine anlaştık mı?",
-   "style": "önce bıkkınlıkla iç çekerek, sonra kibarca"
+   "style": "önce bıkkınlıkla iç çekerek, sonra kibarca",
+   "take": "act"
   },
   {
    "id": "m10",
    "who": "kemal",
    "text": "Anlaştık. Hayırlı olsun. Hadi, notere gidelim.",
-   "style": "memnun, rahatlamış"
+   "style": "memnun, rahatlamış",
+   "take": "act"
   },
   {
    "id": "n01",
    "who": "noter",
    "text": "Satışı onaylıyor musunuz?",
-   "style": "resmi, hızlı, memur gibi"
+   "style": "resmi, hızlı, memur gibi",
+   "take": "act"
   },
   {
    "id": "n02",
    "who": "kemal",
    "text": "Onaylıyorum.",
-   "style": "net"
+   "style": "net",
+   "take": "act"
   },
   {
    "id": "n03",
@@ -173,13 +184,15 @@
    "id": "n04",
    "who": "noter",
    "text": "İşlem tamam. Motor artık sizin, hayırlı olsun.",
-   "style": "resmi ama gülümseyerek"
+   "style": "resmi ama gülümseyerek",
+   "take": "act"
   },
   {
    "id": "f01",
    "who": "huseyin",
    "text": "İşte bu be! İlk motorumuzu aldık!",
-   "style": "zafer sevinciyle"
+   "style": "zafer sevinciyle",
+   "take": "act"
   },
   {
    "id": "f02",
@@ -191,7 +204,8 @@
    "id": "f03",
    "who": "huseyin",
    "text": "İşte... Orasını hiç düşünmedim.",
-   "style": "donakalmış, kısık sesle, utanmış"
+   "style": "donakalmış, kısık sesle, utanmış",
+   "take": "act"
   }
  ],
  "phone": {

@@ -1,4 +1,4 @@
-/* Usage: node render.js <timeline.json> <sets dir> <out.mp4|out dir> [--at 1.2,3.4] [--workers 4]
+/* Usage: node render.js <timeline.json> <sets dir> <out.mp4|out dir> [--at 1.2,3.4] [--workers 4] [--from frame] [--to frame]
    Steps the film page frame by frame; stills with --at, otherwise raw JPEG frames piped to ffmpeg. */
 const { chromium } = require('playwright'); const fs = require('fs'), path = require('path'), { spawn } = require('child_process'), http = require('http');
 const [tlPath, sets, out] = process.argv.slice(2), arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
@@ -11,8 +11,8 @@ const [tlPath, sets, out] = process.argv.slice(2), arg = k => { const i = proces
   const shot = (p, t) => p.evaluate(t => { frame(G, t); return c.toDataURL('image/jpeg', .94); }, t).then(s => Buffer.from(s.slice(23), 'base64'));
   const at = arg('--at'), n = +(arg('--workers') || 4);
   if (at) { fs.mkdirSync(out, { recursive: true }); const p = await open(); for (const t of at.split(',')) fs.writeFileSync(path.join(out, `t${(+t).toFixed(2).padStart(6, '0')}.jpg`), await shot(p, +t)); }
-  else { const N = Math.round(T.total * T.fps), ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', T.fps, '-i', '-', '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p', out], { stdio: ['pipe', 'inherit', 'inherit'] });
-    const pages = await Promise.all(Array.from({ length: n }, open)), buf = new Map(); let next = 0, wr = 0;
+  else { const N = Math.min(Math.round(T.total * T.fps), +(arg('--to') || 1e9)), F = +(arg('--from') || 0), ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', T.fps, '-i', '-', '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-maxrate', '9M', '-bufsize', '18M', '-vf', 'scale=in_range=full:out_range=tv:out_color_matrix=bt709', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-pix_fmt', 'yuv420p', out], { stdio: ['pipe', 'inherit', 'inherit'] });
+    const pages = await Promise.all(Array.from({ length: n }, open)), buf = new Map(); let next = F, wr = F;
     await Promise.all(pages.map(async p => { while (next < N) { const i = next++; while (i - wr > 60) await new Promise(r => setTimeout(r, 20)); buf.set(i, await shot(p, i / T.fps)); while (buf.has(wr)) { const d = buf.get(wr); buf.delete(wr); wr++; ff.stdin.write(d); if (wr % 300 === 0) console.log(wr + '/' + N); } } }));
     while (wr < N) { if (buf.has(wr)) { ff.stdin.write(buf.get(wr)); buf.delete(wr); } wr++; } ff.stdin.end(); await new Promise(r => ff.on('close', r)); }
   await b.close(); srv.close();

@@ -15,13 +15,15 @@ from pathlib import Path
 import numpy as np
 
 SR, FPS = 48000, 30
+# The acted takes come out brighter than the plain ones; this brings one speaker back to one tone.
+ACT_TONE = "highshelf=f=4200:g=-7,equalizer=f=7500:t=q:w=0.8:g=-3"
 VOWEL = {"a": (0.95, 1.0, 0), "e": (0.62, 1.25, 0), "ı": (0.36, 1.0, 0), "i": (0.32, 1.35, 0), "o": (0.62, 0.7, 0.9),
          "ö": (0.52, 0.7, 0.95), "u": (0.32, 0.6, 1.0), "ü": (0.30, 0.6, 1.0), "â": (0.9, 1, 0)}
 CONS = {"m": 0.0, "b": 0.0, "p": 0.0, "f": 0.08, "v": 0.08}
 
 
-def load(path: Path) -> np.ndarray:
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(SR), "-f", "s16le", "-"],
+def load(path: Path, tone: str = "anull") -> np.ndarray:
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-af", tone, "-ac", "1", "-ar", str(SR), "-f", "s16le", "-"],
                          capture_output=True, check=True).stdout
     return np.frombuffer(raw, np.int16).astype(np.float32) / 32768
 
@@ -115,7 +117,7 @@ def main() -> int:
             continue
         ln = lines[cue["line"]]
         suffix = {"act": "-act", "alt": "-alt"}.get(ln.get("take", ""), "")
-        a = tighten(trimmed(load(voices / f"{ln['id']}{suffix}.wav")), cue.get("pause", 0.34))
+        a = tighten(trimmed(load(voices / f"{ln['id']}{suffix}.wav", ACT_TONE if suffix == "-act" else "anull")), cue.get("pause", 0.34))
         t = round((t + cue.get("gap", 0.2)) * FPS) / FPS
         words, times = word_times(ln["text"], a)
         d = len(a) / SR
