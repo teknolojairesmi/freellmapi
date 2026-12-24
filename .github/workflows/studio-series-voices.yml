@@ -8,6 +8,7 @@ on:
     paths:
       - "studio/series/*/bolum-*.json"
       - "studio/series/*/ses-kontrol-*.json"
+      - "studio/series/*/kadro-*.json"
 
 permissions:
   contents: write
@@ -60,6 +61,24 @@ jobs:
             name="$(basename "$dir")-$(basename "$ep" .json)-sesler"
             mkdir -p out && gh release download studio-tests -p "$name.tar.gz" --clobber && tar -xzf "$name.tar.gz" -C out
             python studio/series/voice_check.py "$f" "$ep" "out/$name"
+            tar -C out -czf "$name.tar.gz" "$name"
+            gh release upload studio-tests "$name.tar.gz" --clobber
+          done
+
+      - name: One continuous take per character (free Gemini key, Chirp as a spare)
+        env:
+          GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          STUDIO_TTS_ENABLED: "true"
+          STUDIO_TTS_FREE_ONLY: "true"
+          STUDIO_DATA_DIR: /tmp/voice-data
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          for f in $(git diff --name-only --diff-filter=AM HEAD~1 HEAD -- 'studio/series/*/kadro-*.json'); do
+            name="$(basename "$(dirname "$f")")-$(basename "$f" .json)-sesler"
+            python studio/series/cast_takes.py "$f" "out/$name"
             tar -C out -czf "$name.tar.gz" "$name"
             gh release upload studio-tests "$name.tar.gz" --clobber
           done
