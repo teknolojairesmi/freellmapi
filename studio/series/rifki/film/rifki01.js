@@ -75,10 +75,10 @@ function car(g, o = {}) { // roll: wheel angle, bounce, hood 0..1, driver: pose,
   g.save(); g.translate(0, b); g.rotate(dn);
   g.fillStyle = '#121016'; g.fillRect(-185, -60, 372, 38);
   // cabin inside
-  const glass = new Path2D('M-124,-94 L-90,-131 Q-88,-133 -85,-133 L26,-134 Q30,-134 32,-131 L68,-94 Z');
+  const glass = new Path2D('M-128,-88 L-90,-131 Q-88,-133 -85,-133 L26,-134 Q30,-134 32,-131 L74,-88 Z');
   g.save(); g.clip(glass); g.fillStyle = '#3b4a5a'; g.fill(glass);
   shape(g, 'M-34,-60 L-40,-112 Q-38,-122 -28,-120 L-20,-116 L-14,-60 Z', '#5b2f2a', { off: [2, -2] }); shape(g, 'M-112,-60 L-112,-104 L-86,-108 L-80,-60 Z', '#5b2f2a', { off: [2, -2] });
-  if (o.driver) { g.save(); g.translate(0, 36); put(g, 'rifki', 0, 0, .83, 1, { ...o.driver, sit: 1 }); g.restore(); }
+  if (o.driver) { g.save(); g.translate(-4, 17); put(g, 'rifki', 0, 0, .83, 1, { ...o.driver, sit: 1 }); g.restore(); }
   g.strokeStyle = '#19171c'; g.lineWidth = 4.4; g.beginPath(); g.ellipse(40, -88, 5, 15, .35, 0, 7); g.stroke();
   // beads on the mirror
   const sw = noise((o.t || 0) * 5, 3) * 5; line(g, `M52,-122 Q${52 + sw * .5},-114 ${52 + sw},-106`, .8, '#e9d9a8'); g.fillStyle = '#1f62d6'; g.beginPath(); g.arc(52 + sw, -103, 4, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(52 + sw, -103, 2.4, 0, 7); g.fill(); g.fillStyle = '#111'; g.beginPath(); g.arc(52 + sw, -103, 1.1, 0, 7); g.fill();
@@ -189,7 +189,7 @@ function buildShots() {
     const e = t - K('bak'), n = t > broke(), rub = Math.sin(t * 9) * 3, sh = Math.sin((t - broke()) * 7) * .05 * (n ? clamp(1 - (t - broke()) / 1.4) : 0), sorry = t > L('u2').s - .15 ? ease((t - L('u2').s + .15) / .3) : 0;
     close(g, t, 'usta', 1, 600, 9.2 + e * .12, act('usta', t, { lean: .02, tilt: sh + (n ? 0 : .08), face: { gx: n ? .5 : -.4, gy: n ? 0 : .5, eye: .82, sad: n ? .5 : 0, smile: -.35, browL: n ? .5 : -.1, browR: n ? .4 : .3 },
       near: { h: mid([2 + rub, -20], [2, -33], sorry), k: sorry > .5 ? 'open' : 'fist', a: sorry > .5 ? -.9 : undefined }, far: { h: mid([20 - rub, -22], [34, -14], sorry), k: sorry > .5 ? 'relax' : 'fist', front: 1 } }), { car: -640 }); vignette(g, .4);
-    if (n) { const k = back((t - broke()) / .28); g.save(); g.translate(W / 2, 330); g.rotate(-.04 + noise(t * 20, 3) * .03 * Math.max(0, 1 - (t - broke()) * 2)); g.scale(k, k); txt(g, 'MOTOR BOZUK', 0, 0, 128, '#ff4a34', { stroke: 40, sc: '#fff' }); txt(g, 'MOTOR BOZUK', 0, 0, 128, '#ff4a34', { stroke: 16 }); g.restore(); } }, 1);
+    if (n) { const k = back((t - broke()) / .28); g.save(); g.translate(W / 2, 330); g.rotate(-.04 + noise(t * 20, 3) * .03 * Math.max(0, 1 - (t - broke()) * 2)); g.scale(k, k); txt(g, 'MOTOR BOZUK', 0, 0, 112, '#ff4a34', { stroke: 40, sc: '#fff' }); txt(g, 'MOTOR BOZUK', 0, 0, 112, '#ff4a34', { stroke: 16 }); g.restore(); } }, 1);
   add(K('dus'), (g, t) => { // it sinks in
     const e = t - K('dus'), D = L('r3').s - K('dus'), u = clamp(e / D), tw = u > .5 ? Math.abs(Math.sin(t * 30)) * .22 : 0;
     close(g, t, 'rifki', 1, 540, lerp(8.6, 12.4, ease(u)), act('rifki', t, { stare: 1, face: { eye: 1.2 - tw, browL: tw, smile: -.2, angry: u * .5, gx: .1 } }), { y: lerp(2540, 3030, ease(u)), light: l => { SUN(l); l.fillStyle = `rgba(200,20,10,${.16 * u})`; l.fillRect(0, 0, W, H); } }); vignette(g, .4 + .4 * u); });
@@ -207,7 +207,7 @@ function buildShots() {
         near: { h: t < f ? [-34, -44 + sw] : mid([-34, -44], [-29, 7], ease((t - f) / .5)), k: 'open' }, far: { h: t < f ? [44, -40 - sw] : mid([44, -40], [30, 7], ease((t - f) / .5)), k: t < f ? 'point' : 'relax', front: 1 } }) });
     if (t > uc - .1 && t < f + .1) { g.save(); g.translate(W / 2, 330); g.rotate(-.05); g.scale(three, three); txt(g, 'BU AY 3. MOTOR!', 0, 0, 112, '#ffd34d', { stroke: 34 }); g.restore(); }
     if (t > f + .22) { const u = (t - f - .22) / .7, k = back(u / .35); if (u < 1.2) { g.save(); g.translate(830, 1060); g.rotate(.1); g.scale(k, k); txt(g, 'TANGIR!', 0, 0, 96, '#fff', { stroke: 28 }); g.restore(); } }
-    const z = (T.total - t) / .34; if (z < 1) { const r = Math.max(0, z) * 1300; g.save(); g.fillStyle = '#0c0814'; g.beginPath(); g.rect(0, 0, W, H); g.arc(560, 1010, r, 0, 7, true); g.fill(); g.restore(); } }, 1);
+    const z = (T.total - t) / .34; if (z < 1) { const r = Math.max(0, z) * 1300; g.save(); g.fillStyle = '#0c0814'; g.beginPath(); g.rect(0, 0, W, H); g.moveTo(560 + r, 1010); g.arc(560, 1010, r, 0, 2 * Math.PI, true); g.closePath(); g.fill(); g.restore(); } }, 1);
 }
 /* the swear word is spoken in full, written with stars */
 function setup(tl) { T = tl; for (const l of Object.values(T.lines)) for (const w of l.words) if (/^Amına/.test(w.w)) w.w = 'A**** g*yim!'; else if (/^goyim/.test(w.w)) w.w = ''; for (const l of Object.values(T.lines)) l.words = l.words.filter((w, i, a) => { if (w.w) return true; a[i - 1].e = w.e; return false; }); IMG.sanayi = paintShop(); buildShots(); }

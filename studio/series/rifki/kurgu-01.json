@@ -1,0 +1,16 @@
+{
+ "title": "Rıfkı sanayide",
+ "lines": [
+  {"id": "r1", "who": "rifki", "text": "Hop, hop, hop! Yapma Şahin'im, yapma!"},
+  {"id": "r2", "who": "rifki", "text": "Usta, bir bakıver şuna."},
+  {"id": "u1", "who": "usta", "text": "Hmm... Motor bozuk, Rıfkı."},
+  {"id": "u2", "who": "usta", "text": "Geçmiş olsun kardeşim."},
+  {"id": "r3", "who": "rifki", "text": "Amına goyim! Yine mi ya? Bu ay üçüncü motor bu!"}
+ ],
+ "flow": [
+  {"mark": "start", "len": 1.3}, {"mark": "die", "len": 1.0}, {"mark": "cam"}, {"line": "r1", "gap": 0.2}, {"mark": "r1son", "len": 0.35},
+  {"mark": "sanayi"}, {"line": "r2", "gap": 0.7}, {"mark": "r2son", "len": 0.3},
+  {"mark": "bak"}, {"line": "u1", "gap": 0.35, "pause": 0.5}, {"line": "u2", "gap": 0.35}, {"mark": "u2son", "len": 0.25},
+  {"mark": "dus", "len": 1.3}, {"line": "r3", "gap": 0, "pause": 0.3}, {"mark": "fall", "len": 1.9}
+ ]
+}
