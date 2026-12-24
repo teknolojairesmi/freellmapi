@@ -1,6 +1,6 @@
 {
  "2026-12": {
-  "chars": 62777,
+  "chars": 65295,
   "runs": [
    {
     "at": "2026-12-18T17:55:40+00:00",
@@ -211,6 +211,12 @@
     "chars": 1845,
     "source": "tech:20261220-tech-03-mikrodalga-firin-calisinca-wi-fi",
     "run": "50566426901"
+   },
+   {
+    "at": "2026-12-24T13:59:49+00:00",
+    "chars": 2518,
+    "source": "series-voices",
+    "run": "51599734567"
    }
   ]
  }
