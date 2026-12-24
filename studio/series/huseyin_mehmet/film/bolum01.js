@@ -108,7 +108,7 @@ function buildShots() {
     const k = back(t / .3), out = ease((t - 1.5) / .25); g.save(); g.globalAlpha = 1 - out; g.translate(W / 2, 420); g.scale(k, k); txt(g, 'NORMALİ 50.000 TL', 0, 0, 76, '#fff'); const u = ease((t - .45) / .2); if (u > 0) { g.strokeStyle = '#ff3226'; g.lineWidth = 16; g.lineCap = 'round'; g.beginPath(); g.moveTo(-390, 14); g.lineTo(-390 + 780 * u, -14); g.stroke(); } g.restore();
     if (t > .7) { const q = back((t - .7) / .28); g.save(); g.globalAlpha = 1 - out; g.translate(W / 2, 590); g.rotate(-.05); g.scale(q, q); txt(g, 'KAZALI: 15.000 TL!', 0, 0, 100, '#ffd34d', { stroke: 30, sc: '#c4160c' }); g.restore(); }
     if (t > 1.55) { const q = back((t - 1.55) / .35); g.save(); g.translate(W / 2, 640); g.scale(q, q); g.rotate(-.04); txt(g, 'HÜSEYİN', 0, -215, 186, '#ffb52e', { stroke: 44 }); txt(g, 've', 0, -88, 74, '#fff', { stroke: 22 }); txt(g, 'MEHMET', 0, 45, 186, '#7be06a', { stroke: 44 }); const w = back((t - 1.95) / .3); if (t > 1.95) { g.translate(0, 212); g.scale(w, w); pill(g, -395, -58, 790, 116, 28, '#e02a20'); g.lineWidth = 7; g.strokeStyle = '#fff'; g.stroke(); txt(g, '1. BÖLÜM: HASARLI MOTOR', 0, 4, 54, '#fff', { stroke: 0 }); } g.restore(); }
-    flash(g, t / .16); flash(g, (t - 1.52) / .22);
+    flash(g, (t - 1.52) / .22);
   });
   // 1 — room, two-shot
   add(K('oda'), (g, t, u) => {
