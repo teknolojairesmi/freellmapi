@@ -1,0 +1,371 @@
+{
+ "series": "Hüseyin ve Mehmet",
+ "episode": 1,
+ "title": "Hasarlı Motor",
+ "voices": {
+  "huseyin": {
+   "name": "Fenrir",
+   "alt": "Algenib",
+   "rate": 1.1
+  },
+  "mehmet": {
+   "name": "Puck",
+   "alt": "Sadachbia",
+   "rate": 1.04
+  },
+  "kemal": {
+   "name": "Charon",
+   "alt": "Iapetus",
+   "rate": 1.02
+  },
+  "noter": {
+   "name": "Kore",
+   "alt": "Sulafat",
+   "rate": 1.05
+  }
+ },
+ "lines": [
+  {
+   "id": "e01",
+   "who": "huseyin",
+   "text": "Mehmet! Koş, koş! Buldum galiba!",
+   "style": "heyecanlı, arkadaşına seslenerek"
+  },
+  {
+   "id": "e02",
+   "who": "mehmet",
+   "text": "Ne buldun kanka? Yine mi motor?",
+   "style": "saf, meraklı, biraz bıkkın"
+  },
+  {
+   "id": "e03",
+   "who": "huseyin",
+   "text": "Oğlum, elimizde topu topu elli bin lira var. Doğru motoru alırsak bu parayı katlarız.",
+   "style": "hevesli, ikna etmeye çalışarak"
+  },
+  {
+   "id": "e04",
+   "who": "mehmet",
+   "text": "Ya batarsak?",
+   "style": "saf, endişeli"
+  },
+  {
+   "id": "e05",
+   "who": "huseyin",
+   "text": "Ağzını hayra aç be! Bak şu ilana. Kazalı motor, on beş bin lira!",
+   "style": "önce azarlayarak, sonra heyecanlı"
+  },
+  {
+   "id": "e06",
+   "who": "mehmet",
+   "text": "On beş bin mi? Adam sıfırı eksik yazmış galiba.",
+   "style": "çok şaşkın ve saf"
+  },
+  {
+   "id": "e07",
+   "who": "huseyin",
+   "text": "Yok oğlum, kaza yapmış, ondan ucuz. Bunun sağlamı elli bin! Dur, hemen arıyorum.",
+   "style": "heyecanlı, aceleci"
+  },
+  {
+   "id": "t01",
+   "who": "kemal",
+   "text": "Alo, buyurun?",
+   "style": "telefonda, sakin orta yaşlı adam"
+  },
+  {
+   "id": "t02",
+   "who": "huseyin",
+   "text": "Selamün aleyküm abi. Motor ilanı için aramıştım, duruyor mu?",
+   "style": "telefonda, kibar ve samimi"
+  },
+  {
+   "id": "t03",
+   "who": "kemal",
+   "text": "Aleyküm selam. Duruyor kardeşim. Ama baştan söyleyeyim, motor kazalı.",
+   "style": "telefonda, dürüst ve sakin"
+  },
+  {
+   "id": "t04",
+   "who": "huseyin",
+   "text": "Sorun değil abi. Sen konum at, biz hemen geliyoruz.",
+   "style": "telefonda, kararlı"
+  },
+  {
+   "id": "m01",
+   "who": "kemal",
+   "text": "Hoş geldiniz gençler. Motor bu işte.",
+   "style": "sıcak ama yorgun"
+  },
+  {
+   "id": "m02",
+   "who": "mehmet",
+   "text": "Geçmiş olsun abi, koluna ne oldu?",
+   "style": "saf, üzülerek"
+  },
+  {
+   "id": "m03",
+   "who": "kemal",
+   "text": "Geçen ay bununla kaza yaptım. Hanım da dedi ki: Ya motor gider, ya ben!",
+   "style": "dert yanarak, hafif komik"
+  },
+  {
+   "id": "m04",
+   "who": "kemal",
+   "text": "Normali elli bin. Kazalı diye on beş bine bırakıyorum.",
+   "style": "net, pazarlık bitmiş gibi"
+  },
+  {
+   "id": "m05",
+   "who": "huseyin",
+   "text": "Bir bakalım abi.",
+   "style": "ciddi, usta gibi"
+  },
+  {
+   "id": "m06",
+   "who": "mehmet",
+   "text": "Oğlum, bu motor alınmaz! Far kırık, gidon yamuk, her yeri çizik. Biz bunu nasıl satacağız?",
+   "style": "panik içinde, alçak sesle"
+  },
+  {
+   "id": "m07",
+   "who": "huseyin",
+   "text": "Zaten böyle alıp satmayacağız, mal! Tamir edeceğiz, sonra satacağız!",
+   "style": "çok sinirli, bağırarak"
+  },
+  {
+   "id": "m08",
+   "who": "mehmet",
+   "text": "Haa... Tamir edince düzeliyor yani.",
+   "style": "yeni anlamış, çok saf"
+  },
+  {
+   "id": "m09",
+   "who": "huseyin",
+   "text": "Ya sabır... Abi, on beş bine anlaştık mı?",
+   "style": "önce bıkkınlıkla iç çekerek, sonra kibarca"
+  },
+  {
+   "id": "m10",
+   "who": "kemal",
+   "text": "Anlaştık. Hayırlı olsun. Hadi, notere gidelim.",
+   "style": "memnun, rahatlamış"
+  },
+  {
+   "id": "n01",
+   "who": "noter",
+   "text": "Satışı onaylıyor musunuz?",
+   "style": "resmi, hızlı, memur gibi"
+  },
+  {
+   "id": "n02",
+   "who": "kemal",
+   "text": "Onaylıyorum.",
+   "style": "net"
+  },
+  {
+   "id": "n03",
+   "who": "huseyin",
+   "text": "Onaylıyorum!",
+   "style": "heyecanlı, gururlu"
+  },
+  {
+   "id": "n04",
+   "who": "noter",
+   "text": "İşlem tamam. Motor artık sizin, hayırlı olsun.",
+   "style": "resmi ama gülümseyerek"
+  },
+  {
+   "id": "f01",
+   "who": "huseyin",
+   "text": "İşte bu be! İlk motorumuzu aldık!",
+   "style": "zafer sevinciyle"
+  },
+  {
+   "id": "f02",
+   "who": "mehmet",
+   "text": "Kasada otuz beş bin kaldı. Peki kanka, bu motoru kim tamir edecek?",
+   "style": "saf, meraklı"
+  },
+  {
+   "id": "f03",
+   "who": "huseyin",
+   "text": "İşte... Orasını hiç düşünmedim.",
+   "style": "donakalmış, kısık sesle, utanmış"
+  }
+ ],
+ "phone": {
+  "t01": 1,
+  "t03": 1
+ },
+ "flow": [
+  {
+   "mark": "title",
+   "len": 3.3
+  },
+  {
+   "mark": "oda",
+   "len": 0
+  },
+  {
+   "line": "e01",
+   "gap": 0.35
+  },
+  {
+   "line": "e02",
+   "gap": 0.12
+  },
+  {
+   "line": "e03",
+   "gap": 0.15
+  },
+  {
+   "line": "e04",
+   "gap": 0.1
+  },
+  {
+   "line": "e05",
+   "gap": 0.12
+  },
+  {
+   "line": "e06",
+   "gap": 0.2
+  },
+  {
+   "line": "e07",
+   "gap": 0.2
+  },
+  {
+   "mark": "ring",
+   "len": 2.0
+  },
+  {
+   "line": "t01",
+   "gap": 0
+  },
+  {
+   "line": "t02",
+   "gap": 0.12
+  },
+  {
+   "line": "t03",
+   "gap": 0.12
+  },
+  {
+   "line": "t04",
+   "gap": 0.12
+  },
+  {
+   "mark": "map",
+   "len": 2.1
+  },
+  {
+   "mark": "walk",
+   "len": 2.5
+  },
+  {
+   "mark": "sokak",
+   "len": 0.4
+  },
+  {
+   "line": "m01",
+   "gap": 0
+  },
+  {
+   "line": "m02",
+   "gap": 0.12
+  },
+  {
+   "line": "m03",
+   "gap": 0.15
+  },
+  {
+   "line": "m04",
+   "gap": 0.2
+  },
+  {
+   "line": "m05",
+   "gap": 0.25
+  },
+  {
+   "mark": "look",
+   "len": 1.0
+  },
+  {
+   "line": "m06",
+   "gap": 0
+  },
+  {
+   "line": "m07",
+   "gap": 0.08
+  },
+  {
+   "line": "m08",
+   "gap": 0.45
+  },
+  {
+   "line": "m09",
+   "gap": 0.2
+  },
+  {
+   "line": "m10",
+   "gap": 0.15
+  },
+  {
+   "mark": "shake",
+   "len": 1.1
+  },
+  {
+   "mark": "noter",
+   "len": 0.9
+  },
+  {
+   "line": "n01",
+   "gap": 0.1
+  },
+  {
+   "line": "n02",
+   "gap": 0.12
+  },
+  {
+   "line": "n03",
+   "gap": 0.08
+  },
+  {
+   "mark": "doc",
+   "len": 3.0
+  },
+  {
+   "line": "n04",
+   "gap": 0.1
+  },
+  {
+   "mark": "pay",
+   "len": 1.9
+  },
+  {
+   "mark": "dis",
+   "len": 0
+  },
+  {
+   "line": "f01",
+   "gap": 0.3
+  },
+  {
+   "line": "f02",
+   "gap": 0.25
+  },
+  {
+   "line": "f03",
+   "gap": 0.45
+  },
+  {
+   "mark": "freeze",
+   "len": 1.3
+  },
+  {
+   "mark": "end",
+   "len": 3.8
+  }
+ ]
+}

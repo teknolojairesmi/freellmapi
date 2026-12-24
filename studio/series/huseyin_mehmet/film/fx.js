@@ -52,7 +52,7 @@ const tl = n => Math.round(n).toLocaleString('tr-TR');
 function subtitles(g, T, t) {
   for (const L of Object.values(T.lines)) {
     if (t < L.s - 0.03 || t > L.e + 0.12) continue;
-    L.chunks ||= (() => { const out = []; let cur = [], n = 0; for (const w of L.words) { cur.push(w); n += w.w.length + 1; if (n > 24 || (/[.!?…]$/.test(w.w) && n > 7)) { out.push(cur); cur = []; n = 0; } } if (cur.length) { if (cur.length === 1 && out.length && n < 9 && out[out.length - 1].map(q => q.w).join(' ').length < 20) out[out.length - 1].push(...cur); else out.push(cur); } return out; })();
+    L.chunks ||= (() => { const out = []; let cur = [], n = 0; for (const w of L.words) { cur.push(w); n += w.w.length + 1; if (n > 24 || (/[.!?…]$/.test(w.w) && n > 7) || (/,$/.test(w.w) && n > 15)) { out.push(cur); cur = []; n = 0; } } if (cur.length) { if (cur.length === 1 && out.length && n < 9 && out[out.length - 1].map(q => q.w).join(' ').length < 20) out[out.length - 1].push(...cur); else out.push(cur); } return out; })();
     let i = L.chunks.length - 1; while (i > 0 && t < L.chunks[i][0].s - 0.04) i--;
     const ch = L.chunks[i], col = NAMES[L.who][1], y = 1452, k = 0.86 + 0.14 * back((t - ch[0].s + 0.04) / 0.16);
     g.save(); g.translate(W / 2, y); g.scale(k, k);
