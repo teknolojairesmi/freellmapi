@@ -128,9 +128,9 @@ def main() -> int:
     total = round(t, 3)
     mix = np.zeros(int((total + 1) * SR), np.float32)
     for who, lid, s, a in placed:
-        if lid in ep.get("phone", {}):  # the voice at the other end of the line
+        if lid in ep.get("phone", {}):  # the other end of the line: only slightly narrower, the voice must stay the same person
             p = subprocess.run(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-af",
-                                "highpass=f=420,highpass=f=420,lowpass=f=3100,lowpass=f=3100,acompressor=threshold=-22dB:ratio=5,volume=1.9",
+                                "highpass=f=190,lowpass=f=4800,equalizer=f=1500:t=q:w=1:g=2.5",
                                 "-f", "f32le", "-"], input=a.astype(np.float32).tobytes(), capture_output=True, check=True).stdout
             a = np.frombuffer(p, np.float32)
         i = int(s * SR)

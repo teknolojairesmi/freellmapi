@@ -1,4 +1,4 @@
-"""Music, sound effects and final mix of episode 1 (everything is synthesised here, no samples).
+"""Sound effects and final mix of episode 1; the score itself is in muzik.py.
 
 Usage: python ses_tasarimi.py <timeline dir> <out.wav>
 """
@@ -11,6 +11,8 @@ import wave
 from pathlib import Path
 
 import numpy as np
+
+from muzik import compose
 
 SR = 48000
 rng = np.random.default_rng(7)
@@ -39,23 +41,6 @@ def tone(f, d, dec=0.3, parts=((1, 1),), a=0.004):
     n = int(d * SR)
     t = np.arange(n) / SR
     return sum(g * np.sin(2 * np.pi * f * k * t) * np.exp(-t * (k - 1) * 2) for k, g in parts) * env(n, a, dec)
-
-
-def pluck(f, d=0.9, bright=0.5, damp=0.996):
-    """Karplus-Strong string, one period at a time; reads like a bağlama / pizzicato."""
-    p = int(round(SR / f))
-    buf = rng.uniform(-1, 1, p)
-    buf = bright * buf + (1 - bright) * np.convolve(np.r_[buf[-8:], buf], np.ones(9) / 9, "valid")
-    out = []
-    for _ in range(int(d * SR / p) + 1):
-        out.append(buf)
-        buf = damp * 0.5 * (buf + np.roll(buf, 1))
-    x = np.concatenate(out)[: int(d * SR)]
-    return x * np.linspace(1, 0, len(x)) ** 0.5
-
-
-def midi(m):
-    return 440 * 2 ** ((m - 69) / 12)
 
 
 class Track:
@@ -157,43 +142,6 @@ def bird():
     return np.concatenate(out)
 
 
-# ---------- drums ----------
-def kick():
-    n = int(0.28 * SR)
-    t = np.arange(n) / SR
-    return np.sin(2 * np.pi * (48 * t + 5.5 * (1 - np.exp(-t * 38)))) * env(n, 0.001, 0.09)
-
-
-def snap():
-    n = int(0.16 * SR)
-    return bandnoise(n, 900, 5200) * env(n, 0.001, 0.035)
-
-
-def shaker():
-    n = int(0.06 * SR)
-    return bandnoise(n, 5000, 14000) * env(n, 0.006, 0.014)
-
-
-def groove(m: Track, a, b, bpm, chords, tune, drums=True, g=1.0, root=50):
-    """Comic walking groove: bass on 1 and 3, off-beat plucks, a short tune on top."""
-    beat = 60 / bpm
-    n = int((b - a) / beat)
-    for i in range(n):
-        t = a + i * beat
-        fade = min(1, (b - t) / 0.6) * g
-        ch = chords[(i // 4) % len(chords)]
-        if i % 2 == 0:
-            m.add(t, pluck(midi(root - 12 + ch[0] + (0 if i % 4 == 0 else -5)), 0.5, 0.15, 0.992), 0.75 * fade)
-        for q, iv in enumerate(ch):
-            m.add(t + beat / 2, pluck(midi(root + 12 + iv), 0.28, 0.45, 0.985), 0.20 * fade, (q - 1) * 0.35)
-        if drums:
-            m.add(t, kick() if i % 2 == 0 else snap(), (0.55 if i % 2 == 0 else 0.26) * fade)
-            m.add(t + beat / 2, shaker(), 0.14 * fade, 0.3)
-            m.add(t, shaker(), 0.08 * fade, -0.3)
-        for off, note in tune[i % len(tune)]:
-            m.add(t + off * beat, pluck(midi(root + 24 + note), 0.6, 0.75, 0.994), 0.30 * fade, 0.15)
-
-
 def main() -> int:
     d, out = Path(sys.argv[1]), Path(sys.argv[2])
     T = json.loads((d / "timeline.json").read_text())
@@ -203,34 +151,16 @@ def main() -> int:
         low = lambda s: s.replace("İ", "i").replace("I", "ı").lower()  # noqa: E731
         return [q["s"] for q in L[lid]["words"] if low(q["w"]).startswith(start)][n]
 
-    m, fx = Track(total), Track(total)
-    # Hicaz-flavoured theme (D: 0 1 4 5 7 8 10)
-    A = [(0, 4, 7), (0, 4, 7), (1, 5, 8), (0, 4, 7)]
-    tuneA = [[(0, 0), (0.5, 1)], [(0, 4)], [(0, 5), (0.5, 4)], [(0, 1)], [(0, 4), (0.5, 5)], [(0, 7)], [(0, 5), (0.5, 4)], [],
-             [(0, 8), (0.5, 7)], [(0, 5)], [(0, 7), (0.5, 5)], [(0, 4)], [(0, 1), (0.5, 4)], [(0, 1)], [(0, 0)], []]
-    calm = [[(0, 0)], [], [(0.5, 4)], [], [(0, 5)], [], [(0.5, 4)], []]
-    major = [(0, 4, 7), (5, 9, 12), (7, 11, 14), (0, 4, 7)]
-    happy = [[(0, 7), (0.5, 9)], [(0, 12)], [(0, 9), (0.5, 7)], [(0, 4)], [(0, 5), (0.5, 7)], [(0, 9)], [(0, 12), (0.5, 9)], [(0, 7)],
-             [(0, 11), (0.5, 7)], [(0, 14)], [(0, 11)], [(0, 7), (0.5, 5)], [(0, 4), (0.5, 7)], [(0, 12)], [(0, 7), (0.5, 12)], []]
-    groove(m, 0.0, K["oda"], 124, A, tuneA, g=1.35)
-    groove(m, K["oda"] + 0.2, w("e05", "bak"), 104, A, tuneA, g=0.9)
-    groove(m, w("e05", "bak"), K["ring"], 104, A, calm, g=0.9)
-    groove(m, L["t01"]["s"], K["map"], 96, [(0, 7, 12), (1, 8, 13)], [[]], drums=False, g=0.6)
-    groove(m, K["map"], K["sokak"] + 0.6, 116, A, tuneA, g=1.25)
-    groove(m, K["sokak"] + 0.6, L["m06"]["s"] - 0.1, 100, A, calm, g=0.75)
-    # tension under Mehmet's panic: rising tremolo
-    for i in range(int((L["m06"]["e"] - L["m06"]["s"]) / 0.125)):
-        m.add(L["m06"]["s"] + i * 0.125, pluck(midi(50 + (i // 8) + (1 if i % 2 else 0)), 0.2, 0.6, 0.98), 0.16 + 0.004 * i)
-    for t, k in ((L["m07"]["s"] - 0.06, 1.0), (w("m07", "mal") - 0.05, 0.8), (w("m07", "tamir") - 0.04, 0.7), (w("m07", "sonra"), 0.6)):
-        m.add(t, boom(), 0.8 * k)
-        for iv in (38, 44, 50, 51):
-            m.add(t, pluck(midi(iv), 0.9, 0.9, 0.996), 0.35 * k)
-    groove(m, L["m08"]["s"] - 0.2, K["noter"], 100, A, calm, g=0.75)
-    groove(m, K["noter"], K["doc"], 92, [(0, 3, 7), (5, 8, 12)], [[(0, 0)], [], [], []], drums=False, g=0.7, root=48)
-    groove(m, K["doc"], K["pay"], 112, A, tuneA, g=0.9)
-    groove(m, K["pay"], w("f02", "peki") - 0.05, 122, major, happy, g=1.1)
-    groove(m, w("f02", "peki"), w("f03", "orasını") - 0.15, 88, A, [[]], drums=False, g=0.6)
-    groove(m, K["end"], total, 124, A, tuneA, g=1.35)
+    fx = Track(total)
+    calm = w("m07", "tamir")
+    music = compose([
+        (0.0, K["oda"], "theme"), (K["oda"], w("e05", "bak"), "talk"), (w("e05", "bak"), K["ring"], "talk"), (L["t01"]["s"], K["map"], "soft"),
+        (K["map"], L["w01"]["s"], "theme"), (L["w01"]["s"], K["sokak"], "talk"), (K["sokak"], L["m04"]["s"], "talk"), (L["m04"]["s"], L["m06"]["s"], "sneak"),
+        (L["m08"]["s"], K["shake"], "talk"), (K["shake"], K["noter"], "party"), (K["noter"], K["doc"], "office"), (K["doc"], L["n04"]["s"], "sneak"),
+        (L["n04"]["s"], K["pay"], "talk"), (K["pay"], w("f02", "peki") - 0.2, "party"), (w("f02", "peki"), w("f03", "orasını") - 0.4, "soft"),
+        (K["end"], total - 0.7, "party")],
+        [(K["ring"] - 0.05, "button"), (L["m06"]["s"], "rise"), (L["m07"]["s"] - 0.04, "stab"), (calm - 0.04, "stab"), (w("m08", "tamiy") - 0.1, "idea"),
+         (K["freeze"] + 0.05, "sad"), (total - 0.62, "button")], total)
 
     a = fx.add
     # title
@@ -247,9 +177,9 @@ def main() -> int:
     # money
     e = w("e03", "elli")
     a(e - 0.1, whoosh(0.3), 0.3); a(e + 0.45, cash(), 0.55); a(e + 0.6, coins(), 0.25)
-    for t in (w("e05", "on"), w("e07", "elli") - 0.1, w("m04", "elli") - 0.1, w("m04", "on") - 0.1, w("m07", "satac") - 0.05, w("m09", "on")):
+    for t in (w("e05", "on"), w("e07", "elli") - 0.1, w("m04", "elli") - 0.1, w("m04", "on") - 0.1, w("m07", "satıc") - 0.05, w("m09", "on")):
         a(t, pop(), 0.55); a(t + 0.05, ding((1568,)), 0.18)
-    a(w("e06", "sıfır") - 0.1, pop(380), 0.6); a(w("e06", "sıfır") + 0.15, ding((880, 698)), 0.25)
+    a(w("e06", "şıfıy") - 0.1, pop(380), 0.6); a(w("e06", "şıfıy") + 0.15, ding((880, 698)), 0.25)
     # phone
     for r in range(2):
         for i, f in enumerate((1047, 1319, 1568, 1319, 1047, 1319)):
@@ -262,11 +192,11 @@ def main() -> int:
         a(t, step(), 0.42 if i % 2 else 0.32, -0.2 if i % 2 else 0.2)
     a(K["walk"] + 0.2, pop(340), 0.5)
     # damage inserts
-    for t in (K["look"], w("m06", "far") - 0.05, w("m06", "gidon") - 0.05, w("m06", "her") - 0.05):
+    for t in (K["look"], w("m06", "fay") - 0.05, w("m06", "gidon") - 0.05, w("m06", "hey") - 0.05):
         a(t, click(0.05, 900, 7000), 0.6); a(t, boom(0.5), 0.45)
-    for t in (w("m06", "far"), w("m06", "gidon"), w("m06", "her")):
+    for t in (w("m06", "fay"), w("m06", "gidon"), w("m06", "hey")):
         a(t + 0.08, pop(240), 0.55)
-    a(w("m08", "tamir") - 0.12, ding((1318, 1760)), 0.5)
+    a(w("m08", "tamiy") - 0.12, ding((1318, 1760)), 0.5)
     a(K["shake"] + 0.05, thud(), 0.4); a(K["shake"] + 0.12, ding((1047, 1319, 1568)), 0.35); a(K["shake"] + 0.1, boom(0.6), 0.35)
     # notary: clock, pen, stamp
     for i in range(int((K["doc"] - K["noter"]) / 0.5)):
@@ -278,6 +208,11 @@ def main() -> int:
     a(K["doc"] + 1.9, thud(), 1.0); a(K["doc"] + 1.9, boom(0.7), 0.8)
     a(K["pay"], boom(0.8), 0.6); a(K["pay"] + 0.05, coins(12), 0.35); a(K["pay"] + 0.6, whoosh(0.5), 0.45); a(K["pay"] + 1.0, cash(), 0.75); a(K["pay"] + 1.45, ding((1047, 1319, 1568)), 0.35)
     a(w("f02", "otuz"), pop(), 0.35)
+    # the word duels: wrong word squeaks in, right word lands
+    for lid in ("e02b", "e06b", "w02"):
+        ws = [q["s"] for q in L[lid]["words"]]
+        hit = ws[min(len(ws) - 1, len(ws) - 2 if len(ws) > 2 else 1)]
+        a(L[lid]["s"], pop(620), 0.4); a(hit - 0.1, scratch()[: int(0.16 * SR)], 0.25); a(hit, thud(), 0.6); a(hit, pop(240), 0.5)
     # comic stop
     c = w("f03", "orasını")
     a(c - 0.30, scratch(), 0.45); a(c + 0.1, crickets(L["f03"]["e"] - c + 0.2), 0.05)
@@ -304,8 +239,8 @@ def main() -> int:
     # music steps back while somebody talks
     lvl = np.sqrt(np.maximum(smooth(dlg ** 2, 9600), 0))
     duck = smooth(smooth((lvl > 0.012).astype(np.float64), 7200), 7200)
-    mus = m.x[:n] / (np.abs(m.x[:n]).max() + 1e-9)
-    mix = dlg[:, None] * 1.55 + mus * (0.62 - 0.45 * duck)[:, None] + fx.x[:n] * (0.55 - 0.16 * duck)[:, None] + amb.x[:n]
+    mus = music / (np.sqrt((music ** 2).mean()) + 1e-9) * 0.13
+    mix = dlg[:, None] * 1.55 + mus * (0.95 - 0.60 * duck)[:, None] + fx.x[:n] * (0.55 - 0.16 * duck)[:, None] + amb.x[:n]
     tail = int(0.35 * SR)
     mix[-tail:] *= np.linspace(1, 0, tail)[:, None]
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", "-af",

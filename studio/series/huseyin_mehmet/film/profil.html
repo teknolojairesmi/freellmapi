@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><canvas id="c" width="1080" height="1080"></canvas>
+<script src="rig.js"></script><script src="fx.js"></script><script src="bolum01.js"></script>
+<script>
+/* Profile picture of MOTORCULAR: everything that matters stays inside the round crop. */
+async function profil(src) {
+  const im = new Image(); im.src = src; await im.decode(); await document.fonts.load('900 40px Inter');
+  const g = document.getElementById('c').getContext('2d'), S = 1080;
+  const bg = g.createRadialGradient(540, 430, 60, 540, 480, 780); bg.addColorStop(0, '#ffd65a'); bg.addColorStop(.55, '#ff9a1f'); bg.addColorStop(1, '#e2540c'); g.fillStyle = bg; g.fillRect(0, 0, S, S);
+  g.fillStyle = 'rgba(255,255,255,.17)'; for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2; g.beginPath(); g.moveTo(540, 450); g.lineTo(540 + Math.cos(a) * 1200, 450 + Math.sin(a) * 1200); g.lineTo(540 + Math.cos(a + .17) * 1200, 450 + Math.sin(a + .17) * 1200); g.fill(); }
+  T = { fps: 30, lines: {}, marks: {} };
+  const t = 1.2;
+  put(g, 'mehmet', 742, 1560, 7.7, -1, act('mehmet', t, { tilt: .07, face: { smile: 1, open: .34, browL: .9, browR: .5, eye: 1.12, gx: .3, blink: 0 }, near: { h: [-20, 4], k: 'relax' }, far: { h: [12, -26], k: 'relax' } }));
+  put(g, 'huseyin', 352, 1590, 7.95, 1, act('huseyin', t, { tilt: -.03, face: { smile: 1.3, open: .3, browL: .2, browR: .75, eye: 1.0, gx: .35, blink: 0 }, near: { h: [-20, 4], k: 'relax' }, far: { h: [12, -26], k: 'relax' } }));
+  const w = 900, h = w * im.height / im.width; g.save(); g.shadowColor = 'rgba(60,15,0,.55)'; g.shadowBlur = 34; g.shadowOffsetY = 14; g.filter = 'contrast(1.35) saturate(1.45) brightness(.80)'; g.drawImage(im, 525 - w / 2, 392, w, h); g.restore();
+  g.save(); g.translate(540, 900); g.rotate(-.035); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 26; g.shadowOffsetY = 8; pill(g, -322, -62, 644, 124, 30, '#e02a20'); g.shadowColor = 'transparent'; g.lineWidth = 10; g.strokeStyle = '#fff'; g.stroke(); txt(g, 'MOTORCULAR', 0, 5, 84, '#fff', { stroke: 12 }); g.restore();
+  return document.getElementById('c').toDataURL('image/png');
+}
+</script>

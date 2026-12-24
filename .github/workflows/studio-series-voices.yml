@@ -78,7 +78,7 @@ jobs:
           set -o pipefail
           for f in $(git diff --name-only --diff-filter=AM HEAD~1 HEAD -- 'studio/series/*/kadro-*.json'); do
             name="$(basename "$(dirname "$f")")-$(basename "$f" .json)-sesler"
-            python studio/series/cast_takes.py "$f" "out/$name"
+            timeout 1200 python studio/series/cast_takes.py "$f" "out/$name" || echo "::warning::the takes did not finish, keeping what there is"
             tar -C out -czf "$name.tar.gz" "$name"
             gh release upload studio-tests "$name.tar.gz" --clobber
           done

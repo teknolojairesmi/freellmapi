@@ -14,6 +14,7 @@ import json
 import os
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -38,10 +39,10 @@ def part(key: str, who: dict, lines: list[dict], dead: set, prefer: str | None) 
         body = {"contents": [{"parts": [{"text": script(who, lines)}]}],
                 "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {
                     "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": who["name"]}}}}}
-        code, data = ask(key, model, body)
+        code, data = ask(key, model, body, 280)
         if code == 429 and "PerDay" not in str(data):
             time.sleep(40)
-            code, data = ask(key, model, body)
+            code, data = ask(key, model, body, 280)
         try:
             pcm = base64.b64decode(data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]) if code == 200 else b""
         except (KeyError, IndexError):
@@ -98,21 +99,29 @@ def main() -> int:
                 usage.add(s, billed, "series-voices")
         report["billed_chars"] = billed
     dead: set = set()
-    for who, v in ep["voices"].items():
-        lines = [ln for ln in ep["lines"] if ln["who"] == who]
+
+    def record(who: str) -> None:
+        v, lines = ep["voices"][who], [ln for ln in ep["lines"] if ln["who"] == who]
         for n in range(1, v.get("takes", 1) + 1):
             model, pcm, log = part(key, v, lines, dead, None)
             report["log"].append([who, n, log])
+            print(who, n, log, flush=True)
             if not pcm:
                 break
-            wav = out / f"{who}-{n}.wav"
-            report["takes"][f"{who}-{n}"] = {"model": model, "seconds": round(write_wav(wav, pcm), 2)}
-            time.sleep(8)
-    for name, info in report["takes"].items():
+            report["takes"][f"{who}-{n}"] = {"model": model, "seconds": round(write_wav(out / f"{who}-{n}.wav", pcm), 2)}
+
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(record, ep["voices"]))
+    save = lambda: (out / "cast.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")  # noqa: E731
+    save()
+
+    def check(name: str) -> None:
         who = name.rsplit("-", 1)[0]
-        info["heard"] = hear(key, ep["voices"][who], [ln for ln in ep["lines"] if ln["who"] == who], out / f"{name}.wav")
-        time.sleep(4)
-    (out / "cast.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+        report["takes"][name]["heard"] = hear(key, ep["voices"][who], [ln for ln in ep["lines"] if ln["who"] == who], out / f"{name}.wav")
+
+    with ThreadPoolExecutor(3) as pool:
+        list(pool.map(check, list(report["takes"])))
+    save()
     print(json.dumps(report, ensure_ascii=False)[-2500:])
     return 0
 

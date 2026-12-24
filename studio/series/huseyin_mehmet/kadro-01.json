@@ -3,12 +3,12 @@
  "voices": {
   "huseyin": {
    "name": "Fenrir",
-   "takes": 3,
+   "takes": 2,
    "profile": "Hüseyin, 32, a quick-tempered Turkish motorcycle dealer from Istanbul. Natural mid-low chest voice, warm and streetwise, perfect clear Turkish diction. When he gets angry he gets LOUDER and harder, but the pitch stays low, in the same chest voice; he never squeaks or goes falsetto."
   },
   "mehmet": {
    "name": "Puck",
-   "takes": 3,
+   "takes": 2,
    "profile": "Mehmet, 28, Hüseyin's hilariously naive best friend. Goofy, slow, cheerful, absurdly confident. He has a comic lisp: he cannot say R (it becomes Y) and his S is slushy (Ş). The transcript is already spelled the way he speaks, read it exactly as written. Same relaxed voice and pitch in every line."
   },
   "kemal": {

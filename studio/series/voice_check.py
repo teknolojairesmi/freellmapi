@@ -22,10 +22,10 @@ TTS_MODELS = ["models/gemini-3.8-flash-tts", "models/gemini-3.8-flash-lite-tts",
 EARS = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"]
 
 
-def ask(key: str, model: str, body: dict) -> tuple[int, dict | str]:
+def ask(key: str, model: str, body: dict, wait: int = 110) -> tuple[int, dict | str]:
     name = model if model.startswith("models/") else f"models/{model}"
     try:
-        r = requests.post(f"{GEMINI_URL}/{name}:generateContent", headers={"x-goog-api-key": key}, json=body, timeout=110)
+        r = requests.post(f"{GEMINI_URL}/{name}:generateContent", headers={"x-goog-api-key": key}, json=body, timeout=wait)
     except requests.RequestException as exc:
         return 0, type(exc).__name__
     return (200, r.json()) if r.status_code == 200 else (r.status_code, r.text[:300].replace(key, "***"))
