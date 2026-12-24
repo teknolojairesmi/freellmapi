@@ -1,0 +1,19 @@
+{
+ "title": "Rıfkı sanayide, usta tekrar",
+ "chirp": false,
+ "once": "kadro-01",
+ "recheck": ["usta-2"],
+ "voices": {
+  "usta": {
+   "name": "Orus",
+   "takes": 4,
+   "profile": "You are a Turkish car mechanic from Istanbul, 60 years old, calm, dry and mature voice, acting in a realistic Turkish TV comedy. Speak native Turkish slowly and clearly, pronounce every syllable.",
+   "models": ["models/gemini-2.5-flash-preview-tts", "models/gemini-3.1-flash-tts-preview"]
+  }
+ },
+ "lines": [
+  {"id": "u0", "who": "usta", "text": "Dur bakalım, neyi varmış bu arabanın."},
+  {"id": "u1", "who": "usta", "text": "Hmm... Motor bozuk, Rıfkı."},
+  {"id": "u2", "who": "usta", "text": "Geçmiş olsun kardeşim."}
+ ]
+}
