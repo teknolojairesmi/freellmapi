@@ -12,6 +12,8 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
+import shutil
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -26,11 +28,16 @@ from studio.config import load  # noqa: E402
 
 
 def script(who: dict, lines: list[dict]) -> str:
-    notes = "\n".join(f"{i}. {ln['style']}" for i, ln in enumerate(lines, 1))
-    text = "\n\n[long pause]\n\n".join(ln["text"] for ln in lines)
-    return (f"# AUDIO PROFILE\n{who['profile']}\n\n# DIRECTOR'S NOTES\nRealistic Turkish TV comedy, close microphone, natural everyday "
-            f"speech, no announcer tone. One actor, one unchanged voice from start to end. Leave two seconds of silence between lines. "
-            f"Mood of each line, never read aloud:\n{notes}\n\n# TRANSCRIPT (read only this)\n{text}")
+    """Short direction in front; long numbered notes were read aloud by the 3.8 models."""
+    text = "\n\n".join(ln["text"] for ln in lines)
+    return (f"{who['profile']} Say only the Turkish lines below, one after another, with two seconds of silence after each line. Same voice, same "
+            f"microphone and same energy from the first line to the last:\n\n{text}")
+
+
+def quota(data) -> str:
+    """Which limit was hit: the quota ids at the end of a 429 answer."""
+    ids = re.findall(r'"quotaId": "([^"]+)"', str(data)) or re.findall(r"Quota exceeded for metric: [^\\]+", str(data))
+    return "; ".join(ids) or str(data)[:200]
 
 
 def part(key: str, who: dict, lines: list[dict], dead: set, prefer: str | None) -> tuple[str, bytes, list]:
@@ -47,7 +54,7 @@ def part(key: str, who: dict, lines: list[dict], dead: set, prefer: str | None) 
             pcm = base64.b64decode(data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]) if code == 200 else b""
         except (KeyError, IndexError):
             pcm = b""
-        log.append([model, code, round(len(pcm) / 48000, 1), "" if code == 200 else str(data)[:160]])
+        log.append([model, code, round(len(pcm) / 48000, 1), "" if code == 200 else quota(data)])
         if pcm:
             return model, pcm, log
         if code in (400, 403, 404, 429):
@@ -55,13 +62,13 @@ def part(key: str, who: dict, lines: list[dict], dead: set, prefer: str | None) 
     return "", b"", log
 
 
-def hear(key: str, who: dict, lines: list[dict], wav: Path) -> dict | str:
-    want = "\n".join(f"{ln['id']}: {ln['text']}" for ln in lines)
+def hear(key: str, wav: Path) -> dict | str:
+    """Blind: the listener is not told what should have been said."""
     ask_for = (
-        "Bu kayıtta bir oyuncu aşağıdaki replikleri sırayla okuyor. Eleştirel bir ses yönetmeni gibi dinle. Yazım bilerek peltek olabilir. "
-        "JSON döndür: {\"lines\":[{\"id\",\"start\":saniye,\"end\":saniye,\"heard\":\"duyduğun söz aynen\",\"natural\":1-10,\"problem\":\"robotik / "
-        "incelme / yutulan hece / yabancı aksan gibi sorun, yoksa boş\"}],\"same_person\":true|false,\"different_ids\":[],\"extra_words\":\"metinde "
-        f"olmayan sözler\",\"turkish_diction\":1-10,\"acting\":1-10,\"note\":\"\"}}\n\n{want}")
+        "Bu kayıtta tek bir oyuncu arka arkaya kısa Türkçe replikler okuyor. Ne söylemesi gerektiğini bilmiyorsun, sadece duyduğunu yaz. Sert bir ses "
+        "yönetmeni ol. Peltek ya da yanlış söylenen kelimeleri düzeltme, duyulduğu gibi yaz. JSON döndür: {\"lines\":[{\"start\":saniye,\"end\":saniye,"
+        "\"heard\":\"...\",\"natural\":1-10,\"problem\":\"robotik / sesin incelmesi / yutulan hece / yabancı aksan / çok hızlı gibi sorun, yoksa boş\"}],"
+        "\"same_person\":true|false,\"different_at\":[saniye],\"turkish_diction\":1-10,\"acting\":1-10,\"note\":\"\"}")
     body = {"contents": [{"parts": [{"text": ask_for}, {"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav.read_bytes()).decode()}}]}],
             "generationConfig": {"responseMimeType": "application/json", "temperature": 0}}
     last: dict | str = "no model"
@@ -101,9 +108,12 @@ def main() -> int:
     dead: set = set()
 
     def record(who: str) -> None:
+        if not ep["voices"][who].get("takes", 1):
+            return
         v, lines = ep["voices"][who], [ln for ln in ep["lines"] if ln["who"] == who]
+        order = v.get("models") or [None]
         for n in range(1, v.get("takes", 1) + 1):
-            model, pcm, log = part(key, v, lines, dead, None)
+            model, pcm, log = part(key, v, lines, dead, order[(n - 1) % len(order)])
             report["log"].append([who, n, log])
             print(who, n, log, flush=True)
             if not pcm:
@@ -113,11 +123,14 @@ def main() -> int:
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(record, ep["voices"]))
     save = lambda: (out / "cast.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")  # noqa: E731
+    for name in ep.get("recheck", []):  # earlier takes, unpacked next to this one by the workflow
+        if (out.parent / "once" / f"{name}.wav").exists():
+            shutil.copy(out.parent / "once" / f"{name}.wav", out / f"once-{name}.wav")
+            report["takes"][f"once-{name}"] = {"model": "earlier", "seconds": 0}
     save()
 
     def check(name: str) -> None:
-        who = name.rsplit("-", 1)[0]
-        report["takes"][name]["heard"] = hear(key, ep["voices"][who], [ln for ln in ep["lines"] if ln["who"] == who], out / f"{name}.wav")
+        report["takes"][name]["heard"] = hear(key, out / f"{name}.wav")
 
     with ThreadPoolExecutor(3) as pool:
         list(pool.map(check, list(report["takes"])))

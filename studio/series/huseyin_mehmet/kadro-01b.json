@@ -1,0 +1,272 @@
+{
+ "title": "Motorcular 1. Bölüm",
+ "voices": {
+  "huseyin": {
+   "name": "Fenrir",
+   "takes": 4,
+   "profile": "You are Hüseyin, a 38-year-old Istanbul motorcycle dealer with a deep, warm, slightly rough chest voice, acting in a realistic Turkish TV comedy. Speak native Istanbul Turkish at a relaxed everyday pace, pronounce every syllable clearly, never rush. He is often irritated: then he gets heavier and more forceful, but the voice stays deep and never goes high or thin.",
+   "models": [
+    "models/gemini-2.5-flash-preview-tts",
+    "models/gemini-3.1-flash-tts-preview",
+    "models/gemini-3.8-flash-lite-tts",
+    "models/gemini-3.8-flash-tts"
+   ]
+  },
+  "mehmet": {
+   "name": "Puck",
+   "takes": 0,
+   "profile": "Mehmet, 28, Hüseyin's hilariously naive best friend. Goofy, slow, cheerful, absurdly confident. He has a comic lisp: he cannot say R (it becomes Y) and his S is slushy (Ş). The transcript is already spelled the way he speaks, read it exactly as written. Same relaxed voice and pitch in every line."
+  },
+  "kemal": {
+   "name": "Charon",
+   "takes": 2,
+   "profile": "You are Kemal, a 55-year-old Turkish man with a deep, calm, slightly tired fatherly voice, acting in a realistic Turkish TV comedy. Speak native Turkish at a relaxed everyday pace, pronounce every syllable clearly.",
+   "models": [
+    "models/gemini-3.8-flash-lite-tts",
+    "models/gemini-2.5-flash-preview-tts"
+   ]
+  },
+  "noter": {
+   "name": "Kore",
+   "takes": 0,
+   "profile": "A Turkish notary clerk, woman, 40, official, brisk, very clear Turkish diction."
+  }
+ },
+ "lines": [
+  {
+   "id": "e01",
+   "who": "huseyin",
+   "text": "Mehmet! Koş, koş! Buldum galiba!",
+   "style": "excited, calling a friend"
+  },
+  {
+   "id": "e02",
+   "who": "mehmet",
+   "text": "Ne buldun kanka? Yine mi motoy?",
+   "style": "sleepy, curious"
+  },
+  {
+   "id": "e02b",
+   "who": "huseyin",
+   "text": "Motoy değil oğlum, motor! Motor!",
+   "style": "annoyed, correcting him"
+  },
+  {
+   "id": "e02c",
+   "who": "mehmet",
+   "text": "Tamam işte, motoy!",
+   "style": "innocent, sure he said it right"
+  },
+  {
+   "id": "e03",
+   "who": "huseyin",
+   "text": "Of... Neyse. Elimizde topu topu elli bin lira var. Doğru motoru alırsak bu parayı katlarız.",
+   "style": "sighs, then keen and persuasive"
+  },
+  {
+   "id": "e04",
+   "who": "mehmet",
+   "text": "Ya batayşak? Ben pajayda patateş bile şatamadım!",
+   "style": "worried, absurdly serious"
+  },
+  {
+   "id": "e05",
+   "who": "huseyin",
+   "text": "Ağzını hayra aç be! Bak şu ilana. Kazalı motor, on beş bin lira!",
+   "style": "scolds, then excited"
+  },
+  {
+   "id": "e06",
+   "who": "mehmet",
+   "text": "On beş bin mi? Adam şıfıyı ekşik yazmış galiba.",
+   "style": "amazed, naive"
+  },
+  {
+   "id": "e06b",
+   "who": "huseyin",
+   "text": "Şıfıyı ne ya? Sıfırı! Sıfırı!",
+   "style": "irritated, mocking the wrong word, then stressing the right one"
+  },
+  {
+   "id": "e07",
+   "who": "huseyin",
+   "text": "Kaza yapmış oğlum, ondan ucuz. Bunun sağlamı elli bin! Dur, hemen arıyorum.",
+   "style": "eager, in a hurry"
+  },
+  {
+   "id": "t01",
+   "who": "kemal",
+   "text": "Alo, buyurun?",
+   "style": "on the phone, calm"
+  },
+  {
+   "id": "t02",
+   "who": "huseyin",
+   "text": "Selamün aleyküm abi. Motor ilanı için aramıştım, duruyor mu?",
+   "style": "on the phone, polite"
+  },
+  {
+   "id": "t03",
+   "who": "kemal",
+   "text": "Aleyküm selam. Duruyor kardeşim. Ama baştan söyleyeyim, motor kazalı.",
+   "style": "on the phone, honest"
+  },
+  {
+   "id": "t04",
+   "who": "huseyin",
+   "text": "Sorun değil abi. Sen konum at, biz hemen geliyoruz.",
+   "style": "on the phone, decisive"
+  },
+  {
+   "id": "w01",
+   "who": "mehmet",
+   "text": "Kanka, motoya bi işim bulalım mı? Adı Şükyü olşun!",
+   "style": "dreamy, delighted with his idea"
+  },
+  {
+   "id": "w02",
+   "who": "huseyin",
+   "text": "Şükyü ne oğlum? Şükrü! Şük-rü!",
+   "style": "irritated, spelling it out"
+  },
+  {
+   "id": "w03",
+   "who": "mehmet",
+   "text": "Heh, bak şen de beğendin!",
+   "style": "triumphant, happy"
+  },
+  {
+   "id": "m01",
+   "who": "kemal",
+   "text": "Hoş geldiniz gençler. Motor bu işte.",
+   "style": "warm but tired"
+  },
+  {
+   "id": "m02",
+   "who": "mehmet",
+   "text": "Geçmiş olşun abi, koluna ne oldu?",
+   "style": "sincerely sorry"
+  },
+  {
+   "id": "m03",
+   "who": "kemal",
+   "text": "Geçen ay bununla kaza yaptım. Hanım da dedi ki: Ya motor gider, ya ben!",
+   "style": "complaining, a little funny"
+  },
+  {
+   "id": "m03b",
+   "who": "mehmet",
+   "text": "E abi, yenge gitşeydi, motoy kalıydı!",
+   "style": "thinks this is a clever solution"
+  },
+  {
+   "id": "m03c",
+   "who": "huseyin",
+   "text": "Mehmet! Bir sus!",
+   "style": "sharp, through his teeth, embarrassed"
+  },
+  {
+   "id": "m04",
+   "who": "kemal",
+   "text": "Normali elli bin. Kazalı diye on beş bine bırakıyorum.",
+   "style": "firm and fair"
+  },
+  {
+   "id": "m05",
+   "who": "huseyin",
+   "text": "Bir bakalım abi.",
+   "style": "serious, like an expert"
+  },
+  {
+   "id": "m06",
+   "who": "mehmet",
+   "text": "Oğlum, bu motoy alınmaz! Fay kıyık, gidon yamuk, hey yeyi çizik. Naşıl şatıcaz biz bunu?",
+   "style": "panicking, half whispering"
+  },
+  {
+   "id": "m07",
+   "who": "huseyin",
+   "text": "Zaten böyle alıp satmıcaz, mal! Tamir edicez, sonra satıcaz!",
+   "style": "furious, shouting in the same low chest voice"
+  },
+  {
+   "id": "m08",
+   "who": "mehmet",
+   "text": "Haa... Tamiy edince düzeliyoy yani.",
+   "style": "slowly understanding, very naive"
+  },
+  {
+   "id": "m09",
+   "who": "huseyin",
+   "text": "Ya sabır... Abi, on beş bine anlaştık mı?",
+   "style": "sighs, then polite"
+  },
+  {
+   "id": "m10",
+   "who": "kemal",
+   "text": "Anlaştık. Hayırlı olsun. Hadi, notere gidelim.",
+   "style": "relieved, pleased"
+  },
+  {
+   "id": "n01",
+   "who": "noter",
+   "text": "Satışı onaylıyor musunuz?",
+   "style": "official, brisk"
+  },
+  {
+   "id": "n02",
+   "who": "kemal",
+   "text": "Onaylıyorum.",
+   "style": "plain"
+  },
+  {
+   "id": "n03",
+   "who": "huseyin",
+   "text": "Onaylıyorum!",
+   "style": "proud"
+  },
+  {
+   "id": "n03b",
+   "who": "mehmet",
+   "text": "Ben de onaylıyoyum!",
+   "style": "enthusiastic, nobody asked him"
+  },
+  {
+   "id": "n03c",
+   "who": "huseyin",
+   "text": "Sana soran oldu mu?",
+   "style": "dry, fed up"
+  },
+  {
+   "id": "n04",
+   "who": "noter",
+   "text": "İşlem tamam. Motor artık sizin, hayırlı olsun.",
+   "style": "official but smiling"
+  },
+  {
+   "id": "f01",
+   "who": "huseyin",
+   "text": "İşte bu be! İlk motorumuzu aldık!",
+   "style": "triumphant"
+  },
+  {
+   "id": "f02",
+   "who": "mehmet",
+   "text": "Kaşada otuz beş bin kaldı. Peki kanka, Şükyü'yü kim tamiy edecek?",
+   "style": "curious, innocent"
+  },
+  {
+   "id": "f03",
+   "who": "huseyin",
+   "text": "İşte... Orasını hiç düşünmedim.",
+   "style": "frozen, quiet, embarrassed"
+  }
+ ],
+ "chirp": false,
+ "once": "kadro-01",
+ "recheck": [
+  "mehmet-2",
+  "huseyin-1",
+  "huseyin-2"
+ ]
+}

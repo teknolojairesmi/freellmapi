@@ -18,7 +18,7 @@ import requests
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from voices import GEMINI_URL, write_wav  # noqa: E402
 
-TTS_MODELS = ["models/gemini-3.8-flash-tts", "models/gemini-3.8-flash-lite-tts", "models/gemini-3.1-flash-tts-preview"]
+TTS_MODELS = ["models/gemini-2.5-flash-preview-tts", "models/gemini-3.8-flash-tts", "models/gemini-3.8-flash-lite-tts", "models/gemini-3.1-flash-tts-preview"]
 EARS = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"]
 
 
@@ -28,7 +28,7 @@ def ask(key: str, model: str, body: dict, wait: int = 110) -> tuple[int, dict | 
         r = requests.post(f"{GEMINI_URL}/{name}:generateContent", headers={"x-goog-api-key": key}, json=body, timeout=wait)
     except requests.RequestException as exc:
         return 0, type(exc).__name__
-    return (200, r.json()) if r.status_code == 200 else (r.status_code, r.text[:300].replace(key, "***"))
+    return (200, r.json()) if r.status_code == 200 else (r.status_code, r.text[:900].replace(key, "***"))
 
 
 def reread(key: str, line: dict, voice: str, out: Path) -> list:

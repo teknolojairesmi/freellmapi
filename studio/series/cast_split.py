@@ -19,6 +19,11 @@ def read(p: Path):
 
 
 def split(a: np.ndarray, sr: int, texts: list[str]) -> tuple[list[tuple[float, float]], float]:
+    """Some takes read the notes aloud first, so the lines may start anywhere; the speech rate is searched."""
+    return min((_split(a, sr, texts, rate) for rate in (9, 10.5, 12, 13.5, 15, 17)), key=lambda q: q[1])
+
+
+def _split(a: np.ndarray, sr: int, texts: list[str], rate: float) -> tuple[list[tuple[float, float]], float]:
     hop = sr // 100
     e = np.sqrt(np.convolve(a ** 2, np.ones(hop * 3) / (hop * 3), "same"))[::hop]
     loud = e > max(0.006, 0.05 * np.percentile(e, 95))
@@ -32,20 +37,19 @@ def split(a: np.ndarray, sr: int, texts: list[str]) -> tuple[list[tuple[float, f
         i = j
     n, m = len(runs), len(texts)
     size = np.array([sum(c.isalpha() for c in t) + 3 for t in texts], float)
-    voiced = sum(b - a for a, b in runs)
-    want = size / size.sum() * voiced
+    want = size / rate * 100
     cum = np.r_[0, np.cumsum([b - a for a, b in runs])]
     gap = [0.0] + [runs[k][0] - runs[k - 1][1] for k in range(1, n)] + [0.0]
     best = np.full((m + 1, n + 1), np.inf)
     back = np.zeros((m + 1, n + 1), int)
-    best[0, 0] = 0
+    best[0, :] = 0  # a free start
     for k in range(1, m + 1):
         for j in range(k, n + 1):
             for i in range(k - 1, j):
                 if best[k - 1, i] == np.inf:
                     continue
                 inner = max([gap[q] for q in range(i + 1, j)] or [0])
-                c = best[k - 1, i] + 2.0 * np.log((cum[j] - cum[i] + 8) / (want[k - 1] + 8)) ** 2 + (inner / 100) ** 2 * 1.5 - (min(gap[i], 200) / 100 * 1.5 if i else 0)
+                c = best[k - 1, i] + 2.0 * np.log((cum[j] - cum[i] + 8) / (want[k - 1] + 8)) ** 2 + (inner / 100) ** 2 * 1.5 - (min(gap[i], 150) / 100 * 1.5 if k > 1 else 0)
                 if c < best[k, j]:
                     best[k, j], back[k, j] = c, i
     out, j = [], n
@@ -77,8 +81,10 @@ def main() -> int:
     dst.mkdir(parents=True, exist_ok=True)
     for pick in sys.argv[4:]:
         who, n = pick.split("=")
+        n, _, begin = n.partition("@")  # huseyin=1@78.5 ignores what comes before 78.5 s
         lines = [ln for ln in ep["lines"] if ln["who"] == who]
         a, sr = read(src / f"{who}-{n}.wav")
+        a = a[int(float(begin or 0) * sr):]
         cuts, cost = split(a, sr, [ln["text"] for ln in lines])
         print(f"## {who}-{n}: {len(a) / sr:.1f} s, cost {cost:.1f}")
         for k, (ln, (s, e)) in enumerate(zip(lines, cuts)):
