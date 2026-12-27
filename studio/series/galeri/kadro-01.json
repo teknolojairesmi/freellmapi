@@ -1,0 +1,44 @@
+{
+ "title": "1 TL'den Galeriye, 1. gün",
+ "chirp": false,
+ "voices": {
+  "huseyin": {
+   "name": "Fenrir",
+   "takes": 3,
+   "profile": "You are Hüseyin, a 38-year-old Istanbul motorcycle dealer with a deep, warm, slightly rough chest voice, acting in a realistic Turkish TV comedy. Speak native Istanbul Turkish at a lively everyday pace, pronounce every syllable clearly. He is ambitious, proud and easily irritated: then he gets heavier and more forceful, but the voice stays deep and never goes high or thin.",
+   "models": ["models/gemini-2.5-flash-preview-tts"]
+  },
+  "mehmet": {
+   "name": "Puck",
+   "takes": 3,
+   "profile": "You are Mehmet, a funny, naive 28-year-old from Istanbul with a warm, friendly, slightly goofy voice, acting in a realistic Turkish TV comedy. You are a native Istanbul Turkish speaker with natural Turkish melody and clear vowels, no foreign accent. Like a child, you say Y instead of R and SH instead of S, exactly as the lines are spelled; everything else is clear and easy to understand. Lively everyday pace, innocent and very sure of yourself.",
+   "models": ["models/gemini-2.5-flash-preview-tts"]
+  },
+  "cemal": {
+   "name": "Orus",
+   "takes": 2,
+   "profile": "You are Cemal, a stout 50-year-old Turkish father at a barbecue whose hungry guests are waiting, acting in a realistic Turkish TV comedy. Mature, full, warm chest voice, in a comic hurry. Speak native Istanbul Turkish, every syllable clear.",
+   "models": ["models/gemini-2.5-flash-preview-tts", "models/gemini-3.8-flash-lite-tts"]
+  },
+  "kurye": {
+   "name": "Achird",
+   "takes": 2,
+   "profile": "You are a friendly 22-year-old Turkish delivery courier, acting in a realistic Turkish TV comedy. Young, light, cheeky man's voice. Speak native Istanbul Turkish at a lively pace, every syllable clear. The last sentence is a little guilty.",
+   "models": ["models/gemini-2.5-flash-preview-tts", "models/gemini-3.8-flash-lite-tts"]
+  }
+ },
+ "lines": [
+  {"id": "h1", "who": "huseyin", "text": "Bir lirayla motor galerisi açacağız! Mehmet, ver o lirayı!"},
+  {"id": "m1", "who": "mehmet", "text": "Kanka, ben o liyayla çakmak aldım."},
+  {"id": "h2", "who": "huseyin", "text": "Ne? Oğlum, bütün sermayemiz oydu!"},
+  {"id": "c1", "who": "cemal", "text": "Gençler! Çakmak var mı? Mangal yanmıyor, misafirler aç!"},
+  {"id": "h3", "who": "huseyin", "text": "Var abi. Ama bu çok özel bir çakmak!"},
+  {"id": "m2", "who": "mehmet", "text": "Yok abi, biy liyaya aldık!"},
+  {"id": "h4", "who": "huseyin", "text": "Mehmet, sus!"},
+  {"id": "c2", "who": "cemal", "text": "Al şu eski kaskı, ver çakmağı!"},
+  {"id": "h5", "who": "huseyin", "text": "Gördün mü? Bir lira oldu yüz elli lira!"},
+  {"id": "m3", "who": "mehmet", "text": "Kanka, ışıklayı kim kapattı?"},
+  {"id": "k1", "who": "kurye", "text": "Abi, o kaska bisikletimi veririm! Ama küçük bir sorunu var."},
+  {"id": "h6", "who": "huseyin", "text": "Ne sorunu?"}
+ ]
+}
