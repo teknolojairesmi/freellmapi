@@ -43,8 +43,8 @@ def main() -> int:
 
     cak, got = w("m1", "çakmak"), K["takas"] + 0.62
     music = compose([(0, L["m1"]["e"], "talk"), (K["park"], L["h3"]["s"], "talk"), (L["h3"]["s"], L["m2"]["s"], "sneak"), (L["c2"]["s"], K["takas"], "talk"),
-                     (K["takas"], L["m3"]["s"] - 0.2, "party"), (L["m3"]["s"], K["kurye"], "soft"), (K["kurye"], w("k1", "ama") - 0.1, "talk"),
-                     (w("k1", "ama"), K["freeze"], "sneak"), (K["end"], total - 0.7, "party")],
+                     (K["takas"], L["m3"]["s"] - 0.2, "party"), (L["m3"]["s"], K["kurye"], "soft"), (K["kurye"], L["k2"]["s"] - 0.1, "talk"),
+                     (L["k2"]["s"], K["freeze"], "sneak"), (K["end"], total - 0.7, "party")],
                     [(L["h2"]["s"] - 0.04, "stab"), (K["freeze"], "stab"), (total - 0.62, "button")], total)
     fx = Track(total)
     a = fx.add
