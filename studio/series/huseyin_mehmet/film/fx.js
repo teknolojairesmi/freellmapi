@@ -77,7 +77,7 @@ function hud(g, M, t) { // M: {in, cash:[[t,amount]], tags:[{a,b,text,sub,col}],
   pill(g, 0, 0, 430, 128, 34, 'rgba(18,14,26,.90)'); g.shadowColor = 'transparent';
   g.lineWidth = 5; g.strokeStyle = hit > 0.05 ? (dirn < 0 ? '#ff4438' : '#3ddc6d') : '#ffd34d'; g.stroke();
   coin(g, 64, 64, 40, hit * 12 + pu * 6);
-  txt(g, 'KASA', 122, 36, 27, '#cfc6da', { align: 'left', stroke: 0, w: 800 });
+  txt(g, M.label || 'KASA', 122, 36, 27, '#cfc6da', { align: 'left', stroke: 0, w: 800 });
   txt(g, tl(amt) + ' TL', 120, 83, 52, hit > 0.05 ? (dirn < 0 ? '#ff6a5e' : '#5cf08a') : '#fff', { align: 'left', stroke: 0 });
   g.restore();
   let row = 0;

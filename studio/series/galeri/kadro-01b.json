@@ -1,0 +1,126 @@
+{
+ "title": "1 TL'den Galeriye, 1. gün: daha net Mehmet ve kurye, seçilen Hüseyin replikleri",
+ "chirp": false,
+ "once": "kadro-01",
+ "recheck": [
+  "huseyin-1",
+  "huseyin-2",
+  "mehmet-1"
+ ],
+ "cuts": {
+  "huseyin-1": {
+   "h1": [
+    0.1,
+    4.5
+   ],
+   "h2": [
+    4.9,
+    7.6
+   ],
+   "h3": [
+    8.2,
+    10.85
+   ],
+   "h4": [
+    11.2,
+    12.3
+   ],
+   "h5": [
+    12.7,
+    15.15
+   ],
+   "h6": [
+    15.6,
+    16.5
+   ]
+  },
+  "huseyin-2": {
+   "h1": [
+    0.05,
+    4.6
+   ],
+   "h2": [
+    4.95,
+    6.8
+   ]
+  },
+  "mehmet-1": {
+   "m1": [
+    0.1,
+    2.6
+   ],
+   "m2": [
+    3.2,
+    5.35
+   ],
+   "m3": [
+    6.0,
+    8.15
+   ]
+  }
+ },
+ "clean": true,
+ "voices": {
+  "mehmet": {
+   "name": "Puck",
+   "takes": 2,
+   "profile": "You are Mehmet, a funny, naive 28-year-old from Istanbul with a warm, friendly, slightly goofy voice, acting in a realistic Turkish TV comedy. You are a native Istanbul Turkish speaker with natural Turkish melody and clear vowels, no foreign accent. Like a child, you say Y instead of R and SH instead of S, exactly as the lines are spelled; everything else is clear and easy to understand. Lively everyday pace, innocent and very sure of yourself.",
+   "models": [
+    "models/gemini-2.5-flash-preview-tts"
+   ]
+  },
+  "kurye": {
+   "name": "Iapetus",
+   "takes": 1,
+   "profile": "You are a friendly 22-year-old Turkish delivery courier, acting in a realistic Turkish TV comedy. Young, light, cheeky man's voice. Speak native Istanbul Turkish at a lively pace, every syllable clear. The last sentence is a little guilty.",
+   "models": [
+    "models/gemini-2.5-flash-preview-tts"
+   ]
+  },
+  "kurye2": {
+   "name": "Zubenelgenubi",
+   "takes": 1,
+   "profile": "You are a friendly 22-year-old Turkish delivery courier, acting in a realistic Turkish TV comedy. Young, light, cheeky man's voice. Speak native Istanbul Turkish at a lively pace, every syllable clear. The last sentence is a little guilty.",
+   "models": [
+    "models/gemini-2.5-flash-preview-tts"
+   ]
+  }
+ },
+ "lines": [
+  {
+   "id": "m1",
+   "who": "mehmet",
+   "text": "Kanka, ben o payayla çakmak aldım!"
+  },
+  {
+   "id": "m2",
+   "who": "mehmet",
+   "text": "Yok abi, çakmak biy liya!"
+  },
+  {
+   "id": "m3",
+   "who": "mehmet",
+   "text": "Kanka, ışıklayı kim kapattı?"
+  },
+  {
+   "id": "k1a1",
+   "who": "kurye",
+   "text": "Abi! Kaskı ver, bisikleti al!"
+  },
+  {
+   "id": "k1b1",
+   "who": "kurye",
+   "text": "Ama küçük bir sorunu var."
+  },
+  {
+   "id": "k1a2",
+   "who": "kurye2",
+   "text": "Abi! Kaskı ver, bisikleti al!"
+  },
+  {
+   "id": "k1b2",
+   "who": "kurye2",
+   "text": "Ama küçük bir sorunu var."
+  }
+ ]
+}
